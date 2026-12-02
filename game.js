@@ -53,10 +53,10 @@
   };
 
   // Side panels for Target Seam Pattern and Per-Spool Thread Reserves
-  const PATTERN_PANEL = { x: 716, y: 74, w: 226, h: 210 };
-  const MECHANISM_PANEL = { x: 716, y: 294, w: 226, h: 264 };
+  const PATTERN_PANEL = { x: 716, y: 74, w: 226, h: 196 };
+  const MECHANISM_PANEL = { x: 716, y: 280, w: 226, h: 280 };
 
-  // Two distinct playable levels: Level 1 (Calm 1-Bobbin, 2-Peg Tutorial) & Level 2 (Full Cavern)
+  // Two distinct playable levels: Level 1 (Calm 1-Bobbin, 2-Peg Tutorial) & Level 2 (3-Ring Cavern)
   const LEVELS = [
     {
       id: 1,
@@ -64,11 +64,11 @@
       badgeText: "LEVEL 1 · TUTORIAL",
       hudTitle: "Level 1 — Calm Tutorial (1 Bobbin, 2 Pegs)",
       isTutorial: true,
-      ringRadius: 165,
       idleGearSpeed: 0.18,
       recommendedStarts: [0, 2],
       deadEndHint:
         "Dead end reached! Hint: start on Left Peg [1] or Right Peg [3] to wind through the Central Bobbin.",
+      puzzleRings: [{ x: 380, y: 318, r: 165, label: "" }],
       nodes: [
         { id: 0, kind: "peg", label: "Left Peg", short: "L-Peg", x: 215, y: 318, spoolMax: 30 },
         { id: 1, kind: "bobbin", label: "Central Bobbin", short: "Bobbin", x: 380, y: 318, spoolMax: 30 },
@@ -83,55 +83,67 @@
     },
     {
       id: 2,
-      name: "Level 2: Coupled Caverns",
-      badgeText: "LEVEL 2 · COUPLED CAVERNS",
-      hudTitle: "Level 2 — Coupled Amber Caverns",
+      name: "Level 2: Multi-Ring Caverns",
+      badgeText: "LEVEL 2 · 3 PUZZLE RINGS",
+      hudTitle: "Level 2 — 3 Gear-Linked Puzzle Rings",
       isTutorial: false,
-      ringRadius: 196,
-      idleGearSpeed: 0.38,
-      recommendedStarts: [3, 4],
+      idleGearSpeed: 0.36,
+      recommendedStarts: [2, 5],
       deadEndHint:
-        "Dead end reached! Hint: start at SW Base [4] or SE Base [5] to wind all 8 seams.",
+        "Dead end reached! Hint: start at Hub-W [3] or Hub-E [6] to wind all 10 seams across the 3 rings.",
+      puzzleRings: [
+        { x: 188, y: 354, r: 118, label: "WEST RING", hubGearIdx: 2 },
+        { x: 375, y: 200, r: 114, label: "CROWN RING", hubGearIdx: 6 },
+        { x: 562, y: 354, r: 118, label: "EAST RING", hubGearIdx: 4 },
+      ],
       nodes: [
-        { id: 0, kind: "bobbin", label: "Apex Bobbin", short: "Apex", x: 380, y: 142, spoolMax: 30 },
-        { id: 1, kind: "bobbin", label: "West Bobbin", short: "West", x: 185, y: 260, spoolMax: 50 },
-        { id: 2, kind: "bobbin", label: "East Bobbin", short: "East", x: 575, y: 260, spoolMax: 50 },
-        { id: 3, kind: "bobbin", label: "SW Base", short: "SW", x: 230, y: 454, spoolMax: 50 },
-        { id: 4, kind: "bobbin", label: "SE Base", short: "SE", x: 530, y: 454, spoolMax: 50 },
+        { id: 0, kind: "bobbin", ring: 0, label: "W-Top", short: "W-Top", x: 190, y: 240, spoolMax: 50 },
+        { id: 1, kind: "bobbin", ring: 0, label: "W-Left", short: "W-Left", x: 88, y: 398, spoolMax: 30 },
+        { id: 2, kind: "bobbin", ring: 0, label: "Hub-W", short: "Hub-W", x: 286, y: 424, spoolMax: 50 },
+        { id: 3, kind: "bobbin", ring: 1, label: "Crown", short: "Crown", x: 375, y: 118, spoolMax: 30 },
+        { id: 4, kind: "bobbin", ring: 2, label: "E-Top", short: "E-Top", x: 560, y: 240, spoolMax: 50 },
+        { id: 5, kind: "bobbin", ring: 2, label: "Hub-E", short: "Hub-E", x: 464, y: 424, spoolMax: 50 },
+        { id: 6, kind: "bobbin", ring: 2, label: "E-Right", short: "E-Rgt", x: 662, y: 398, spoolMax: 30 },
       ],
       seams: [
         [0, 1],
-        [0, 2],
         [1, 2],
-        [1, 3],
-        [2, 4],
-        [1, 4],
-        [2, 3],
+        [2, 0],
+        [0, 3],
         [3, 4],
+        [4, 0],
+        [4, 5],
+        [5, 6],
+        [6, 4],
+        [2, 5],
       ],
       gears: [
-        { id: 0, x: 380, y: 324, r: 56, teeth: 14, ratio: 1, phase: 0 },
-        { id: 1, x: 298, y: 360, r: 33, teeth: 8, ratio: -14 / 8, phase: 0.22 },
-        { id: 2, x: 462, y: 360, r: 33, teeth: 8, ratio: -14 / 8, phase: 0.22 },
+        { id: 0, x: 375, y: 336, r: 48, teeth: 12, ratio: 1, phase: 0 },
+        { id: 1, x: 281, y: 345, r: 48, teeth: 12, ratio: -1, phase: 0.26 },
+        { id: 2, x: 188, y: 354, r: 48, teeth: 12, ratio: 1, phase: 0 },
+        { id: 3, x: 469, y: 345, r: 48, teeth: 12, ratio: -1, phase: 0.26 },
+        { id: 4, x: 562, y: 354, r: 48, teeth: 12, ratio: 1, phase: 0 },
+        { id: 5, x: 375, y: 266, r: 28, teeth: 7, ratio: -12 / 7, phase: 0.2 },
+        { id: 6, x: 375, y: 200, r: 44, teeth: 11, ratio: 12 / 11, phase: 0.1 },
       ],
       obstacles: [
-        { x: 82, y: 170, r: 30, seed: 4.1 },
-        { x: 78, y: 378, r: 36, seed: 1.2 },
-        { x: 380, y: 528, r: 22, seed: 3.3 },
-        { x: 652, y: 170, r: 28, seed: 5.4 },
-        { x: 655, y: 446, r: 32, seed: 2.7 },
+        { x: 82, y: 165, r: 28, seed: 4.1 },
+        { x: 120, y: 505, r: 24, seed: 1.2 },
+        { x: 375, y: 516, r: 24, seed: 3.3 },
+        { x: 630, y: 165, r: 26, seed: 5.4 },
+        { x: 620, y: 505, r: 24, seed: 2.7 },
       ],
     },
   ];
 
   // Decorative background amber clusters with fossilized fern inclusions
   const AMBER_CLUSTERS = [
-    { x: 42, y: 266, scale: 0.92, tilt: -0.25, hasFossil: true },
-    { x: 58, y: 496, scale: 1.1, tilt: 0.2, hasFossil: false },
+    { x: 36, y: 246, scale: 0.82, tilt: -0.25, hasFossil: true },
+    { x: 46, y: 496, scale: 1.0, tilt: 0.2, hasFossil: false },
     { x: 248, y: 92, scale: 0.72, tilt: 0.14, hasFossil: false },
     { x: 512, y: 92, scale: 0.72, tilt: -0.14, hasFossil: true },
-    { x: 660, y: 304, scale: 0.85, tilt: 0.24, hasFossil: true },
-    { x: 665, y: 530, scale: 0.76, tilt: -0.22, hasFossil: false },
+    { x: 678, y: 266, scale: 0.76, tilt: 0.24, hasFossil: true },
+    { x: 678, y: 526, scale: 0.74, tilt: -0.22, hasFossil: false },
   ];
 
   const keysPressed = new Set();
@@ -342,7 +354,7 @@
       );
     } else {
       setStatus(
-        "Level 2: Start at SW Base [4] or SE Base [5] and wind all 8 seams before any active spool empties."
+        "Level 2: Start at Hub-W [3] or Hub-E [6] and wind all 10 seams across the 3 gear-linked puzzle rings!"
       );
     }
   }
@@ -831,7 +843,7 @@
       return;
     }
 
-    if (["1", "2", "3", "4", "5"].includes(key) && state.mode === "playing") {
+    if (["1", "2", "3", "4", "5", "6", "7"].includes(key) && state.mode === "playing") {
       const idx = Number(key) - 1;
       if (idx < getNodes().length) {
         moveWispToBobbin(idx);
@@ -1093,27 +1105,60 @@
     const nodes = getNodes();
     ctx.save();
 
-    ctx.strokeStyle = "rgba(255, 180, 76, 0.16)";
-    ctx.lineWidth = 10;
-    ctx.beginPath();
-    ctx.arc(RING_CENTER.x, RING_CENTER.y, lvl.ringRadius, 0, Math.PI * 2);
-    ctx.stroke();
+    // Draw every puzzle ring in the current level
+    for (const ring of lvl.puzzleRings) {
+      ctx.strokeStyle = "rgba(255, 180, 76, 0.16)";
+      ctx.lineWidth = 10;
+      ctx.beginPath();
+      ctx.arc(ring.x, ring.y, ring.r, 0, Math.PI * 2);
+      ctx.stroke();
 
-    ctx.strokeStyle = "rgba(255, 206, 120, 0.28)";
-    ctx.lineWidth = 1.5;
-    ctx.setLineDash([6, 10]);
-    ctx.beginPath();
-    ctx.arc(RING_CENTER.x, RING_CENTER.y, lvl.ringRadius, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.setLineDash([]);
+      ctx.strokeStyle =
+        state.gearMomentum > 0.15
+          ? "rgba(255, 224, 140, 0.45)"
+          : "rgba(255, 206, 120, 0.28)";
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([6, 10]);
+      ctx.beginPath();
+      ctx.arc(ring.x, ring.y, ring.r, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
 
-    const couplingAlpha = 0.14 + state.gearMomentum * 0.38;
+      if (ring.label) {
+        ctx.font = "700 10px Segoe UI, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillStyle = "rgba(255, 208, 128, 0.55)";
+        ctx.fillText(ring.label, ring.x, ring.y + ring.r - 12);
+      }
+    }
+
+    // Coupling tracks connecting bobbins to their ring hub gear (and central gear)
+    const couplingAlpha = 0.15 + state.gearMomentum * 0.4;
     ctx.strokeStyle = `rgba(255, 178, 66, ${couplingAlpha})`;
     ctx.lineWidth = 2;
     for (const node of nodes) {
+      const ring =
+        typeof node.ring === "number" ? lvl.puzzleRings[node.ring] : null;
+      const hub =
+        ring && typeof ring.hubGearIdx === "number"
+          ? gears[ring.hubGearIdx]
+          : gears[0];
       ctx.beginPath();
-      ctx.moveTo(gears[0].x, gears[0].y);
+      ctx.moveTo(hub.x, hub.y);
       ctx.lineTo(node.x, node.y);
+      ctx.stroke();
+    }
+
+    // Gear-train bridge lines connecting neighboring rings
+    if (!lvl.isTutorial && gears.length >= 7) {
+      ctx.strokeStyle = `rgba(255, 205, 110, ${0.22 + state.gearMomentum * 0.45})`;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(gears[2].x, gears[2].y);
+      ctx.lineTo(gears[0].x, gears[0].y);
+      ctx.lineTo(gears[4].x, gears[4].y);
+      ctx.moveTo(gears[0].x, gears[0].y);
+      ctx.lineTo(gears[6].x, gears[6].y);
       ctx.stroke();
     }
 
@@ -1825,9 +1870,9 @@
 
     const mapBox = {
       x: PATTERN_PANEL.x + 34,
-      y: PATTERN_PANEL.y + 46,
+      y: PATTERN_PANEL.y + 44,
       w: PATTERN_PANEL.w - 68,
-      h: 120,
+      h: 110,
     };
 
     const mapNode = (node) => ({
@@ -1887,10 +1932,10 @@
     // 2. Per-Spool Thread Reserves Card
     drawPanelFrame(MECHANISM_PANEL, "SPOOL RESERVES");
 
-    let rowY = MECHANISM_PANEL.y + 52;
-    const rowStep = 31;
-    const barX = MECHANISM_PANEL.x + 68;
-    const barW = 92;
+    let rowY = MECHANISM_PANEL.y + 50;
+    const rowStep = nodes.length > 5 ? 25 : 31;
+    const barX = MECHANISM_PANEL.x + 70;
+    const barW = 90;
 
     for (const node of nodes) {
       const thr = getEffectiveSpoolThread(node.id);
@@ -1945,13 +1990,14 @@
       ctx.fillText(`${step3 ? "[x]" : "[ ]"} 3. Finish before 0`, MECHANISM_PANEL.x + 16, rowY + 40);
     }
 
-    const tipY = MECHANISM_PANEL.y + MECHANISM_PANEL.h - 46;
+    const tipY = MECHANISM_PANEL.y + MECHANISM_PANEL.h - 42;
     const spinningFast = state.gearMomentum > 0.12;
     ctx.textAlign = "left";
     ctx.font = "600 11px Segoe UI, sans-serif";
     ctx.fillStyle = spinningFast ? "#ffe08a" : "#d9b482";
+    const gearScope = lvl.isTutorial ? "" : " (3 Rings)";
     ctx.fillText(
-      `Gears: ${spinningFast ? "TRANSFERRING" : "IDLE MESH"}`,
+      `Gears: ${spinningFast ? "TRANSFERRING" : "IDLE MESH"}${gearScope}`,
       MECHANISM_PANEL.x + 16,
       tipY
     );
@@ -2009,7 +2055,7 @@
     ctx.font = "600 11.5px Segoe UI, sans-serif";
     ctx.fillStyle = "#e6cfa9";
     ctx.fillText(
-      "CONTROLS:  [Click / Drag Pegs] Wind   ·   [WASD / Arrows] Move Wisp   ·   [Tab / 1-5] Focus   ·   [Space / Enter] Anchor & Wind   ·   [Z] Unwind   ·   [R] Restart   ·   [H] Guide",
+      "CONTROLS:  [Click / Drag Pegs] Wind   ·   [WASD / Arrows] Move Wisp   ·   [Tab / 1-7] Focus   ·   [Space / Enter] Anchor & Wind   ·   [Z] Unwind   ·   [R] Restart   ·   [H] Guide",
       WIDTH / 2,
       y + 20
     );
@@ -2063,8 +2109,8 @@
     } else {
       ctx.fillText(
         state.activeNodeId === null
-          ? "Hint: Start on SW Base [4] or SE Base [5] to wind all 8 seams"
-          : "Follow glowing NEXT rings using mouse or keyboard (H for guide)",
+          ? "Hint: Start on Hub-W [3] or Hub-E [6] to wind all 10 seams across 3 rings"
+          : "Gears transfer momentum across West, Crown & East rings (H for guide)",
         WIDTH / 2,
         47
       );
@@ -2129,12 +2175,12 @@
         body: "Anchor on Left Peg or Right Peg, wind around the Central Bobbin, then finish on the other peg.",
       },
       {
-        title: "LEVEL 2 (COUPLED CAVERNS)",
-        body: "Wind all 8 target seams in 1 continuous chain before any active spool runs out of thread.",
+        title: "LEVEL 2 (MULTI-RING CAVERNS)",
+        body: "3 puzzle rings linked by 7 gears. Start on Hub-W [3] or Hub-E [6] to wind all 10 seams.",
       },
       {
         title: "MOUSE & KEYBOARD CONTROLS",
-        body: "Click or circle-drag around pegs · WASD/Arrows move wisp · Tab/1-5 focus · Space winds.",
+        body: "Click or circle-drag around pegs · WASD/Arrows move wisp · Tab/1-7 focus · Space winds.",
       },
       {
         title: "UNDO & RESTART",
