@@ -23,6 +23,23 @@
   const SEAM_THREAD_COST = 20;
   const MISTAKE_THREAD_COST = 10;
 
+  const RESIN_DRIP_INTERVAL = 2.4;
+  const RESIN_FALL_TIME = 1.1;
+  const RESIN_HARD_TIME = 3.6;
+  const RESIN_HIT_COST = 10;
+  const MAX_ACTIVE_DRIPS = 3;
+
+  // Repositioning corridor targets across Level 2's 3 puzzle rings
+  const RESIN_DROP_ZONES = [
+    { x: 145, y: 315 },
+    { x: 375, y: 245 },
+    { x: 515, y: 325 },
+    { x: 235, y: 388 },
+    { x: 475, y: 195 },
+    { x: 375, y: 424 },
+    { x: 605, y: 325 },
+  ];
+
   const OVERLAY_CARD = { w: 540, h: 215, offsetY: 0 };
   const OVERLAY_BTN = {
     x: WIDTH / 2 - 90,
@@ -64,6 +81,7 @@
       badgeText: "LEVEL 1 · TUTORIAL",
       hudTitle: "Level 1 — Calm Tutorial (1 Bobbin, 2 Pegs)",
       isTutorial: true,
+      hasResinDrips: false,
       idleGearSpeed: 0.18,
       recommendedStarts: [0, 2],
       deadEndHint:
@@ -88,6 +106,7 @@
       badgeText: "LEVEL 2 · 3 PUZZLE RINGS",
       hudTitle: "Level 2 — 3 Gear-Linked Puzzle Rings",
       isTutorial: false,
+      hasResinDrips: true,
       idleGearSpeed: 0.36,
       recommendedStarts: [2, 5],
       deadEndHint:
@@ -197,6 +216,10 @@
     },
     tabCycleIndex: 0,
     hadTutorialMistake: false,
+    resinDrips: [],
+    resinSpawnTimer: 1.4,
+    dripHitCooldown: 0,
+    dripSpawnIndex: 0,
     particles: [],
     ambientMotes: [],
     flashMessage: "",
@@ -361,6 +384,10 @@
     state.isDragging = false;
     state.tabCycleIndex = 0;
     state.hadTutorialMistake = false;
+    state.resinDrips = [];
+    state.resinSpawnTimer = 1.4;
+    state.dripHitCooldown = 0;
+    state.dripSpawnIndex = 0;
     state.wisp.x = RING_CENTER.x;
     state.wisp.y = lvl.isTutorial ? 404 : 348;
     state.wisp.vx = 0;
@@ -377,7 +404,7 @@
       );
     } else {
       setStatus(
-        "Level 2: Start at Hub-W [3] or Hub-E [6] and wind all 10 seams across the 3 gear-linked puzzle rings!"
+        "Level 2: Wind all 10 seams across 3 rings while avoiding hardening resin drips!"
       );
     }
   }
@@ -439,10 +466,93 @@
       const cy = y1 + t * dy;
       const dist = Math.hypot(obs.x - cx, obs.y - cy);
       if (dist <= obs.r + 4) {
-        return { obs, cx, cy };
+        return { type: "obsidian", obs, cx, cy };
+      }
+    }
+
+    for (const drip of state.resinDrips) {
+      if (drip.phase !== "hardened") continue;
+      let t = ((drip.tx - x1) * dx + (drip.ty - y1) * dy) / lenSq;
+      t = Math.max(0, Math.min(1, t));
+      const cx = x1 + t * dx;
+      const cy = y1 + t * dy;
+      const dist = Math.hypot(drip.tx - cx, drip.ty - cy);
+      if (dist <= drip.r + 2) {
+        return { type: "resin", drip, cx, cy };
       }
     }
     return null;
+  }
+
+  function findFallbackSpoolId() {
+    const nodes = getNodes();
+    let bestId = 0;
+    let bestDist = Infinity;
+    for (const n of nodes) {
+      if (state.spoolThreads[n.id] <= 0) continue;
+      const d = Math.hypot(n.x - state.wisp.x, n.y - state.wisp.y);
+      if (d < bestDist) {
+        bestDist = d;
+        bestId = n.id;
+      }
+    }
+    return bestId;
+  }
+
+  function handleResinHit(drip) {
+    if (state.dripHitCooldown > 0 || state.mode !== "playing") return;
+    state.dripHitCooldown = 0.85;
+    state.wisp.hitFlash = 0.45;
+    spawnBurst(drip.tx, drip.ty, "#ff5e3a", 16);
+
+    const targetSpoolId =
+      state.activeNodeId !== null ? state.activeNodeId : findFallbackSpoolId();
+    const targetNode = getNodes()[targetSpoolId];
+    state.spoolThreads[targetSpoolId] = Math.max(
+      0,
+      state.spoolThreads[targetSpoolId] - RESIN_HIT_COST
+    );
+    setStatus(
+      `Hardened resin hit! Reposition quickly! (-${RESIN_HIT_COST} ${targetNode.short} thread)`,
+      true
+    );
+
+    if (state.spoolThreads[targetSpoolId] <= 0) {
+      triggerLose(
+        `Hardened resin drained ${targetNode.label} before completing the seam pattern.`
+      );
+    }
+  }
+
+  function spawnResinDrip() {
+    if (state.resinDrips.length >= MAX_ACTIVE_DRIPS) return;
+    for (let attempt = 0; attempt < RESIN_DROP_ZONES.length; attempt++) {
+      const zone =
+        RESIN_DROP_ZONES[
+        (state.dripSpawnIndex + attempt) % RESIN_DROP_ZONES.length
+        ];
+      const tx = zone.x + (Math.random() - 0.5) * 14;
+      const ty = zone.y + (Math.random() - 0.5) * 14;
+      const overlapsExisting = state.resinDrips.some(
+        (d) => Math.hypot(d.tx - tx, d.ty - ty) < 56
+      );
+      if (!overlapsExisting) {
+        state.dripSpawnIndex =
+          (state.dripSpawnIndex + attempt + 1) % RESIN_DROP_ZONES.length;
+        state.resinDrips.push({
+          x: tx,
+          y: HUD_HEIGHT + 16,
+          startY: HUD_HEIGHT + 16,
+          tx,
+          ty,
+          r: 22,
+          phase: "falling",
+          timer: 0,
+          seed: Math.random() * 6.28,
+        });
+        return;
+      }
+    }
   }
 
   function findNodeAt(x, y, radius = 32) {
@@ -582,7 +692,12 @@
     if (hit) {
       spawnBurst(hit.cx, hit.cy, "#ff5e3a", 18);
       state.wisp.hitFlash = 0.35;
-      setStatus("Thread blocked by obsidian outcrop!", true);
+      setStatus(
+        hit.type === "resin"
+          ? "Path blocked by hardened resin! Reposition or wait."
+          : "Thread blocked by obsidian outcrop!",
+        true
+      );
       return false;
     }
 
@@ -630,6 +745,10 @@
     triggerMotionFromNode(nodeId, windDir);
     state.tabCycleIndex = 0;
     state.hadTutorialMistake = false;
+    state.resinDrips = [];
+    state.resinSpawnTimer = 1.4;
+    state.dripHitCooldown = 0;
+    state.dripSpawnIndex = 0;
 
     if (!skipAnim) {
       state.windAnims.push({ nodeId, progress: 0, dir: windDir });
@@ -851,7 +970,12 @@
         spawnBurst(hit.cx, hit.cy, "#ff5e3a", 16);
         state.wisp.hitFlash = 0.35;
         state.isDragging = false;
-        setStatus("Thread blocked by obsidian outcrop!", true);
+        setStatus(
+          hit.type === "resin"
+            ? "Path blocked by hardened resin! Reposition or wait."
+            : "Thread blocked by obsidian outcrop!",
+          true
+        );
         return;
       }
 
@@ -1008,6 +1132,9 @@
     if (state.wisp.hitFlash > 0) {
       state.wisp.hitFlash = Math.max(0, state.wisp.hitFlash - dt);
     }
+    if (state.dripHitCooldown > 0) {
+      state.dripHitCooldown = Math.max(0, state.dripHitCooldown - dt);
+    }
 
     const gearSpeed = lvl.idleGearSpeed + state.gearMomentum * 2.4;
     state.gearAngle += gearSpeed * dt;
@@ -1125,6 +1252,59 @@
             state.wisp.x += (dx / dist) * push;
             state.wisp.y += (dy / dist) * push;
             state.wisp.hitFlash = 0.12;
+          }
+        }
+      }
+
+      // Active hardening resin drips in Level 2 force rapid repositioning
+      if (lvl.hasResinDrips) {
+        state.resinSpawnTimer -= dt;
+        if (state.resinSpawnTimer <= 0) {
+          spawnResinDrip();
+          state.resinSpawnTimer = RESIN_DRIP_INTERVAL;
+        }
+
+        for (let i = state.resinDrips.length - 1; i >= 0; i--) {
+          const drip = state.resinDrips[i];
+          drip.timer += dt;
+
+          if (drip.phase === "falling") {
+            const p = Math.min(1, drip.timer / RESIN_FALL_TIME);
+            drip.y = drip.startY + (drip.ty - drip.startY) * (p * p);
+            if (drip.timer >= RESIN_FALL_TIME) {
+              drip.phase = "hardened";
+              drip.timer = 0;
+              drip.y = drip.ty;
+              spawnBurst(drip.tx, drip.ty, "#ffae38", 12);
+            }
+          } else {
+            // Check wisp collision against hardened resin puddle
+            const dx = state.wisp.x - drip.tx;
+            const dy = state.wisp.y - drip.ty;
+            const dist = Math.hypot(dx, dy);
+            const minDist = drip.r + state.wisp.radius;
+            if (dist < minDist) {
+              const nx = dist > 0.001 ? dx / dist : 1;
+              const ny = dist > 0.001 ? dy / dist : 0;
+              state.wisp.x = drip.tx + nx * (minDist + 3);
+              state.wisp.y = drip.ty + ny * (minDist + 3);
+              handleResinHit(drip);
+            }
+
+            // Check active drag cursor crossing hardened resin
+            if (
+              state.isDragging &&
+              Math.hypot(state.pointer.x - drip.tx, state.pointer.y - drip.ty) <=
+              drip.r + 4
+            ) {
+              state.isDragging = false;
+              state.hookedBobbin = null;
+              handleResinHit(drip);
+            }
+
+            if (drip.timer >= RESIN_HARD_TIME) {
+              state.resinDrips.splice(i, 1);
+            }
           }
         }
       }
@@ -1477,6 +1657,86 @@
     }
   }
 
+  function drawResinDrips() {
+    for (const drip of state.resinDrips) {
+      if (drip.phase === "falling") {
+        const progress = Math.min(1, drip.timer / RESIN_FALL_TIME);
+        const pulse = 0.45 + 0.4 * Math.sin(state.time * 14);
+
+        // Floor landing warning reticle
+        ctx.save();
+        ctx.strokeStyle = `rgba(255, 138, 60, ${pulse})`;
+        ctx.lineWidth = 2;
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath();
+        ctx.arc(drip.tx, drip.ty, drip.r, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        ctx.strokeStyle = "rgba(255, 200, 96, 0.75)";
+        ctx.beginPath();
+        ctx.arc(drip.tx, drip.ty, Math.max(3, drip.r * (1 - progress)), 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Falling glowing resin teardrop
+        ctx.fillStyle = "rgba(255, 152, 42, 0.35)";
+        ctx.beginPath();
+        ctx.moveTo(drip.x - 5, drip.y);
+        ctx.lineTo(drip.x, drip.y - 26);
+        ctx.lineTo(drip.x + 5, drip.y);
+        ctx.closePath();
+        ctx.fill();
+
+        const dropGrad = ctx.createRadialGradient(-2, -2, 1, 0, 0, 8);
+        dropGrad.addColorStop(0, "#fff2b0");
+        dropGrad.addColorStop(1, "#e86e10");
+        ctx.translate(drip.x, drip.y);
+        ctx.fillStyle = dropGrad;
+        ctx.beginPath();
+        ctx.arc(0, 0, 8, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      } else {
+        const fade =
+          drip.timer > RESIN_HARD_TIME - 0.8
+            ? Math.max(0, (RESIN_HARD_TIME - drip.timer) / 0.8)
+            : 1;
+        ctx.save();
+        ctx.globalAlpha = fade;
+        ctx.translate(drip.tx, drip.ty);
+
+        ctx.beginPath();
+        const lobes = 10;
+        for (let i = 0; i < lobes; i++) {
+          const ang = (Math.PI * 2 * i) / lobes;
+          const rad = drip.r * (0.88 + 0.16 * Math.sin(drip.seed + i * 1.9));
+          const px = Math.cos(ang) * rad;
+          const py = Math.sin(ang) * rad;
+          if (i === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+
+        const puddleGrad = ctx.createRadialGradient(-4, -4, 3, 0, 0, drip.r);
+        puddleGrad.addColorStop(0, "rgba(235, 112, 24, 0.92)");
+        puddleGrad.addColorStop(0.65, "rgba(138, 46, 10, 0.92)");
+        puddleGrad.addColorStop(1, "rgba(64, 18, 6, 0.95)");
+        ctx.fillStyle = puddleGrad;
+        ctx.fill();
+
+        ctx.strokeStyle = "#ff7847";
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        ctx.font = "700 8.5px Segoe UI, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillStyle = "#ffe0b2";
+        ctx.fillText("RESIN", 0, 3);
+        ctx.restore();
+      }
+    }
+  }
+
   function drawHintPill(cx, cy, text, bgColor, strokeColor, textColor) {
     ctx.save();
     ctx.font = "700 10px Segoe UI, sans-serif";
@@ -1825,12 +2085,12 @@
         isHooked
           ? "rgba(255, 240, 165, 0.85)"
           : isActive
-          ? "rgba(255, 225, 130, 0.78)"
-          : isNextTarget
-          ? "rgba(170, 245, 160, 0.55)"
-          : allDoneHere
-          ? "rgba(255, 175, 64, 0.56)"
-          : "rgba(255, 150, 35, 0.42)"
+            ? "rgba(255, 225, 130, 0.78)"
+            : isNextTarget
+              ? "rgba(170, 245, 160, 0.55)"
+              : allDoneHere
+                ? "rgba(255, 175, 64, 0.56)"
+                : "rgba(255, 150, 35, 0.42)"
       );
       halo.addColorStop(1, "rgba(255, 140, 20, 0)");
       ctx.fillStyle = halo;
@@ -2123,8 +2383,8 @@
     // 2. Per-Spool Thread Reserves Card
     drawPanelFrame(MECHANISM_PANEL, "SPOOL RESERVES");
 
-    let rowY = MECHANISM_PANEL.y + 50;
-    const rowStep = nodes.length > 5 ? 25 : 31;
+    let rowY = MECHANISM_PANEL.y + 49;
+    const rowStep = nodes.length > 5 ? 23 : 31;
     const barX = MECHANISM_PANEL.x + 70;
     const barW = 90;
 
@@ -2181,7 +2441,7 @@
       ctx.fillText(`${step3 ? "[x]" : "[ ]"} 3. Finish before 0`, MECHANISM_PANEL.x + 16, rowY + 40);
     }
 
-    const tipY = MECHANISM_PANEL.y + MECHANISM_PANEL.h - 42;
+    const tipY = MECHANISM_PANEL.y + MECHANISM_PANEL.h - 54;
     const activeRingsCount = state.ringGlows.filter((g) => g > 0.12).length;
     const spinningFast = state.gearMomentum > 0.12 || activeRingsCount > 0;
     ctx.textAlign = "left";
@@ -2195,12 +2455,20 @@
       MECHANISM_PANEL.x + 16,
       tipY
     );
+    ctx.fillStyle = lvl.hasResinDrips ? "#ff987a" : "#bfe89c";
+    ctx.fillText(
+      lvl.hasResinDrips
+        ? `Resin Drips: ACTIVE (${state.resinDrips.length})`
+        : "Resin Drips: NONE (Calm)",
+      MECHANISM_PANEL.x + 16,
+      tipY + 17
+    );
     ctx.font = "400 11px Segoe UI, sans-serif";
     ctx.fillStyle = "#c9965b";
     ctx.fillText(
       "Tab: Next · Z: Undo · R: Restart",
       MECHANISM_PANEL.x + 16,
-      tipY + 18
+      tipY + 34
     );
 
     // Clickable On-Canvas Help Pill (? Guide)
@@ -2295,16 +2563,16 @@
         state.activeNodeId === null
           ? "Step 1: Anchor on Left Peg [1] or Right Peg [3]"
           : state.litSeams.size === 0
-          ? "Step 2: Wind thread onto Central Bobbin [2]"
-          : "Step 3: Finish on the remaining peg!",
+            ? "Step 2: Wind thread onto Central Bobbin [2]"
+            : "Step 3: Finish on the remaining peg!",
         WIDTH / 2,
         47
       );
     } else {
       ctx.fillText(
         state.activeNodeId === null
-          ? "Hint: Start on Hub-W [3] or Hub-E [6] to wind all 10 seams across 3 rings"
-          : "Gears transfer momentum across West, Crown & East rings (H for guide)",
+          ? "Start on Hub-W [3] or Hub-E [6] · Avoid hardening resin drips!"
+          : "Gears rotate connected rings · Dodge hardening resin drips!",
         WIDTH / 2,
         47
       );
@@ -2370,7 +2638,7 @@
       },
       {
         title: "LEVEL 2 (MULTI-RING CAVERNS)",
-        body: "3 puzzle rings linked by 7 gears. Start on Hub-W [3] or Hub-E [6] to wind all 10 seams.",
+        body: "3 gear-linked rings, 10 seams, and falling resin drips—avoid hardened resin while repositioning!",
       },
       {
         title: "MOUSE & KEYBOARD CONTROLS",
@@ -2570,6 +2838,7 @@
     drawBackground();
     drawPuzzleRingAndGears();
     drawObstacles();
+    drawResinDrips();
     drawThreadAndTargetSeams();
     drawNodes();
     drawWisp();
