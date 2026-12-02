@@ -6,6 +6,8 @@
   const statusEl = document.getElementById("statusMessage");
   const restartBtn = document.getElementById("restartBtn");
   const helpBtn = document.getElementById("helpBtn");
+  const levelBtn = document.getElementById("levelBtn");
+  const levelBadge = document.getElementById("levelBadge");
 
   const WIDTH = canvas.width;
   const HEIGHT = canvas.height;
@@ -28,6 +30,18 @@
     w: 180,
     h: 42,
   };
+  const OVERLAY_NEXT_BTN = {
+    x: WIDTH / 2 - 182,
+    y: OVERLAY_BTN.y,
+    w: 174,
+    h: 42,
+  };
+  const OVERLAY_REPLAY_BTN = {
+    x: WIDTH / 2 + 8,
+    y: OVERLAY_BTN.y,
+    w: 174,
+    h: 42,
+  };
 
   const HELP_PILL_BTN = { x: 612, y: 76, w: 92, h: 26 };
   const HELP_CARD = { w: 620, h: 360 };
@@ -42,42 +56,72 @@
   const PATTERN_PANEL = { x: 716, y: 74, w: 226, h: 210 };
   const MECHANISM_PANEL = { x: 716, y: 294, w: 226, h: 264 };
 
-  // Target 8-seam Eulerian bobbin ring with per-spool limited thread capacity
-  const NODE_DEFINITIONS = [
-    { id: 0, label: "Apex Bobbin", short: "Apex", x: 380, y: 142, spoolMax: 30 },
-    { id: 1, label: "West Bobbin", short: "West", x: 185, y: 260, spoolMax: 50 },
-    { id: 2, label: "East Bobbin", short: "East", x: 575, y: 260, spoolMax: 50 },
-    { id: 3, label: "SW Base", short: "SW", x: 230, y: 454, spoolMax: 50 },
-    { id: 4, label: "SE Base", short: "SE", x: 530, y: 454, spoolMax: 50 },
-  ];
-
-  const TOTAL_THREAD_MAX = NODE_DEFINITIONS.reduce((sum, n) => sum + n.spoolMax, 0);
-
-  const TARGET_SEAMS = [
-    [0, 1],
-    [0, 2],
-    [1, 2],
-    [1, 3],
-    [2, 4],
-    [1, 4],
-    [2, 3],
-    [3, 4],
-  ];
-
-  // Interlocking coupled gears mounted inside the puzzle ring
-  const GEARS = [
-    { id: 0, x: 380, y: 324, r: 56, teeth: 14, ratio: 1, phase: 0 },
-    { id: 1, x: 298, y: 360, r: 33, teeth: 8, ratio: -14 / 8, phase: 0.22 },
-    { id: 2, x: 462, y: 360, r: 33, teeth: 8, ratio: -14 / 8, phase: 0.22 },
-  ];
-
-  // Obsidian outcrops kept clear of all 8 valid seams, hint bar, and side panels
-  const OBSTACLES = [
-    { x: 82, y: 170, r: 30, seed: 4.1 },
-    { x: 78, y: 378, r: 36, seed: 1.2 },
-    { x: 380, y: 528, r: 22, seed: 3.3 },
-    { x: 652, y: 170, r: 28, seed: 5.4 },
-    { x: 655, y: 446, r: 32, seed: 2.7 },
+  // Two distinct playable levels: Level 1 (Calm 1-Bobbin, 2-Peg Tutorial) & Level 2 (Full Cavern)
+  const LEVELS = [
+    {
+      id: 1,
+      name: "Level 1: Calm Tutorial",
+      badgeText: "LEVEL 1 · TUTORIAL",
+      hudTitle: "Level 1 — Calm Tutorial (1 Bobbin, 2 Pegs)",
+      isTutorial: true,
+      ringRadius: 165,
+      idleGearSpeed: 0.18,
+      recommendedStarts: [0, 2],
+      deadEndHint:
+        "Dead end reached! Hint: start on Left Peg [1] or Right Peg [3] to wind through the Central Bobbin.",
+      nodes: [
+        { id: 0, kind: "peg", label: "Left Peg", short: "L-Peg", x: 215, y: 318, spoolMax: 40 },
+        { id: 1, kind: "bobbin", label: "Central Bobbin", short: "Bobbin", x: 380, y: 318, spoolMax: 60 },
+        { id: 2, kind: "peg", label: "Right Peg", short: "R-Peg", x: 545, y: 318, spoolMax: 40 },
+      ],
+      seams: [
+        [0, 1],
+        [1, 2],
+      ],
+      gears: [{ id: 0, x: 380, y: 318, r: 64, teeth: 14, ratio: 1, phase: 0 }],
+      obstacles: [],
+    },
+    {
+      id: 2,
+      name: "Level 2: Coupled Caverns",
+      badgeText: "LEVEL 2 · COUPLED CAVERNS",
+      hudTitle: "Level 2 — Coupled Amber Caverns",
+      isTutorial: false,
+      ringRadius: 196,
+      idleGearSpeed: 0.38,
+      recommendedStarts: [3, 4],
+      deadEndHint:
+        "Dead end reached! Hint: start at SW Base [4] or SE Base [5] to wind all 8 seams.",
+      nodes: [
+        { id: 0, kind: "bobbin", label: "Apex Bobbin", short: "Apex", x: 380, y: 142, spoolMax: 30 },
+        { id: 1, kind: "bobbin", label: "West Bobbin", short: "West", x: 185, y: 260, spoolMax: 50 },
+        { id: 2, kind: "bobbin", label: "East Bobbin", short: "East", x: 575, y: 260, spoolMax: 50 },
+        { id: 3, kind: "bobbin", label: "SW Base", short: "SW", x: 230, y: 454, spoolMax: 50 },
+        { id: 4, kind: "bobbin", label: "SE Base", short: "SE", x: 530, y: 454, spoolMax: 50 },
+      ],
+      seams: [
+        [0, 1],
+        [0, 2],
+        [1, 2],
+        [1, 3],
+        [2, 4],
+        [1, 4],
+        [2, 3],
+        [3, 4],
+      ],
+      gears: [
+        { id: 0, x: 380, y: 324, r: 56, teeth: 14, ratio: 1, phase: 0 },
+        { id: 1, x: 298, y: 360, r: 33, teeth: 8, ratio: -14 / 8, phase: 0.22 },
+        { id: 2, x: 462, y: 360, r: 33, teeth: 8, ratio: -14 / 8, phase: 0.22 },
+      ],
+      obstacles: [
+        { x: 82, y: 170, r: 30, seed: 4.1 },
+        { x: 78, y: 378, r: 36, seed: 1.2 },
+        { x: 380, y: 528, r: 22, seed: 3.3 },
+        { x: 652, y: 170, r: 28, seed: 5.4 },
+        { x: 655, y: 446, r: 32, seed: 2.7 },
+      ],
+    },
   ];
 
   // Decorative background amber clusters with fossilized fern inclusions
@@ -93,6 +137,7 @@
   const keysPressed = new Set();
 
   const state = {
+    levelIndex: 0,
     mode: "playing", // "playing" | "won" | "lost"
     showHelp: false,
     loseReason: "",
@@ -103,10 +148,10 @@
     seamPulse: new Map(),
     woundSeamsOrder: [],
     visitedOrder: [],
-    spoolThreads: NODE_DEFINITIONS.map((n) => n.spoolMax),
-    pegWraps: NODE_DEFINITIONS.map(() => 0),
-    bobbinAngles: NODE_DEFINITIONS.map(() => 0),
-    bobbinSpins: NODE_DEFINITIONS.map(() => 0),
+    spoolThreads: [],
+    pegWraps: [],
+    bobbinAngles: [],
+    bobbinSpins: [],
     hookedBobbin: null, // { nodeId, entryAngle, lastAngle, sweptAngle }
     windAnims: [], // { nodeId, progress, dir }
     gearAngle: 0,
@@ -128,6 +173,30 @@
     flashMessage: "",
     flashTimer: 0,
   };
+
+  function getLevel() {
+    return LEVELS[state.levelIndex];
+  }
+
+  function getNodes() {
+    return getLevel().nodes;
+  }
+
+  function getSeams() {
+    return getLevel().seams;
+  }
+
+  function getObstacles() {
+    return getLevel().obstacles;
+  }
+
+  function getGears() {
+    return getLevel().gears;
+  }
+
+  function getTotalThreadMax() {
+    return getNodes().reduce((sum, n) => sum + n.spoolMax, 0);
+  }
 
   function edgeKey(a, b) {
     return a < b ? `${a}-${b}` : `${b}-${a}`;
@@ -159,7 +228,7 @@
   }
 
   function getEffectiveSpoolThread(nodeId) {
-    const base = state.spoolThreads[nodeId];
+    const base = state.spoolThreads[nodeId] || 0;
     if (state.activeNodeId === nodeId && state.hookedBobbin !== null) {
       return Math.max(0, base - getPendingWindDrain());
     }
@@ -167,22 +236,25 @@
   }
 
   function getTotalThread() {
+    const nodes = getNodes();
     let total = 0;
-    for (let i = 0; i < NODE_DEFINITIONS.length; i++) {
+    for (let i = 0; i < nodes.length; i++) {
       total += getEffectiveSpoolThread(i);
     }
     return total;
   }
 
   function createAmbientMotes() {
+    const count = getLevel().isTutorial ? 26 : 40;
+    const speedScale = getLevel().isTutorial ? 0.65 : 1;
     const motes = [];
-    for (let i = 0; i < 40; i++) {
+    for (let i = 0; i < count; i++) {
       motes.push({
         x: Math.random() * WIDTH,
         y: HUD_HEIGHT + Math.random() * (HEIGHT - HUD_HEIGHT - HINT_BAR_HEIGHT),
         r: 1.2 + Math.random() * 2.5,
-        vx: (Math.random() - 0.5) * 14,
-        vy: -8 - Math.random() * 18,
+        vx: (Math.random() - 0.5) * 14 * speedScale,
+        vy: (-8 - Math.random() * 18) * speedScale,
         alpha: 0.24 + Math.random() * 0.52,
         phase: Math.random() * Math.PI * 2,
       });
@@ -215,7 +287,26 @@
     }
   }
 
+  function syncLevelControls() {
+    const lvl = getLevel();
+    if (levelBadge) {
+      levelBadge.textContent = lvl.badgeText;
+    }
+    if (levelBtn) {
+      levelBtn.textContent =
+        state.levelIndex === 0 ? "Switch to Level 2" : "Back to Level 1";
+    }
+  }
+
+  function loadLevel(index) {
+    state.levelIndex = Math.max(0, Math.min(LEVELS.length - 1, index));
+    syncLevelControls();
+    resetGame();
+  }
+
   function resetGame() {
+    const lvl = getLevel();
+    const nodes = lvl.nodes;
     state.mode = "playing";
     state.loseReason = "";
     state.activeNodeId = null;
@@ -224,17 +315,17 @@
     state.seamPulse = new Map();
     state.woundSeamsOrder = [];
     state.visitedOrder = [];
-    state.spoolThreads = NODE_DEFINITIONS.map((n) => n.spoolMax);
-    state.pegWraps = NODE_DEFINITIONS.map(() => 0);
-    state.bobbinAngles = NODE_DEFINITIONS.map(() => 0);
-    state.bobbinSpins = NODE_DEFINITIONS.map(() => 0);
+    state.spoolThreads = nodes.map((n) => n.spoolMax);
+    state.pegWraps = nodes.map(() => 0);
+    state.bobbinAngles = nodes.map(() => 0);
+    state.bobbinSpins = nodes.map(() => 0);
     state.hookedBobbin = null;
     state.windAnims = [];
     state.gearMomentum = 0;
     state.isDragging = false;
     state.tabCycleIndex = 0;
     state.wisp.x = RING_CENTER.x;
-    state.wisp.y = 348;
+    state.wisp.y = lvl.isTutorial ? 404 : 348;
     state.wisp.vx = 0;
     state.wisp.vy = 0;
     state.wisp.hitFlash = 0;
@@ -242,9 +333,16 @@
     state.ambientMotes = createAmbientMotes();
     state.flashMessage = "";
     state.flashTimer = 0;
-    setStatus(
-      "Hint: Start at SW Base or SE Base — click/drag pegs or move wisp (WASD/Tab + Space). Press H for How to Play."
-    );
+
+    if (lvl.isTutorial) {
+      setStatus(
+        "Calm Tutorial: Start on Left Peg [1] or Right Peg [3], wind around Central Bobbin [2], then finish on the other peg."
+      );
+    } else {
+      setStatus(
+        "Level 2: Start at SW Base [4] or SE Base [5] and wind all 8 seams before any active spool empties."
+      );
+    }
   }
 
   function toggleHelp(forceState) {
@@ -256,18 +354,18 @@
 
   function isTargetSeam(a, b) {
     const key = edgeKey(a, b);
-    return TARGET_SEAMS.some(([u, v]) => edgeKey(u, v) === key);
+    return getSeams().some(([u, v]) => edgeKey(u, v) === key);
   }
 
   function getRemainingSeamsFrom(nodeId) {
-    return TARGET_SEAMS.filter(([u, v]) => {
+    return getSeams().filter(([u, v]) => {
       if (u !== nodeId && v !== nodeId) return false;
       return !state.litSeams.has(edgeKey(u, v));
     });
   }
 
   function getReachableNextIds(nodeId) {
-    if (nodeId === null) return [3, 4]; // Recommended Eulerian start spools
+    if (nodeId === null) return getLevel().recommendedStarts;
     return getRemainingSeamsFrom(nodeId).map(([u, v]) => (u === nodeId ? v : u));
   }
 
@@ -281,8 +379,9 @@
   }
 
   function moveWispToBobbin(nodeId) {
-    if (nodeId < 0 || nodeId >= NODE_DEFINITIONS.length) return;
-    const node = NODE_DEFINITIONS[nodeId];
+    const nodes = getNodes();
+    if (nodeId < 0 || nodeId >= nodes.length) return;
+    const node = nodes[nodeId];
     state.wisp.x = node.x;
     state.wisp.y = node.y;
     spawnBurst(node.x, node.y, "#ffd37a", 6);
@@ -296,7 +395,7 @@
     const lenSq = dx * dx + dy * dy;
     if (lenSq === 0) return null;
 
-    for (const obs of OBSTACLES) {
+    for (const obs of getObstacles()) {
       let t = ((obs.x - x1) * dx + (obs.y - y1) * dy) / lenSq;
       t = Math.max(0, Math.min(1, t));
       const cx = x1 + t * dx;
@@ -310,7 +409,7 @@
   }
 
   function findNodeAt(x, y, radius = 32) {
-    for (const node of NODE_DEFINITIONS) {
+    for (const node of getNodes()) {
       if (Math.hypot(x - node.x, y - node.y) <= radius) {
         return node.id;
       }
@@ -319,23 +418,26 @@
   }
 
   function spendInvalidThread(fromId, reasonText) {
-    const fromNode = NODE_DEFINITIONS[fromId];
+    const fromNode = getNodes()[fromId];
     state.spoolThreads[fromId] = Math.max(
       0,
       state.spoolThreads[fromId] - MISTAKE_THREAD_COST
     );
     setStatus(`${reasonText} (-${MISTAKE_THREAD_COST} ${fromNode.short} thread)`, true);
     if (state.spoolThreads[fromId] <= 0) {
-      triggerLose(`${fromNode.label} spool emptied before completing the seam pattern.`);
+      triggerLose(`${fromNode.label} thread emptied before completing the seam pattern.`);
     }
   }
 
   function selectOrLinkNode(nodeId, windDir = 1, skipAnim = false) {
     if (state.mode !== "playing" || nodeId === null) return false;
 
-    const targetNode = NODE_DEFINITIONS[nodeId];
+    const nodes = getNodes();
+    const seams = getSeams();
+    const lvl = getLevel();
+    const targetNode = nodes[nodeId];
 
-    // Anchor initial bobbin peg
+    // Anchor initial peg or bobbin
     if (state.activeNodeId === null) {
       state.activeNodeId = nodeId;
       state.visitedOrder.push(nodeId);
@@ -346,7 +448,9 @@
       state.windAnims.push({ nodeId, progress: 0, dir: windDir });
       spawnBurst(targetNode.x, targetNode.y, "#ffd37a", 14);
       setStatus(
-        `Anchored on ${targetNode.label} (${state.spoolThreads[nodeId]}/${targetNode.spoolMax} thread). Follow a glowing NEXT ring to wind!`
+        lvl.isTutorial
+          ? `Anchored on ${targetNode.label}. Now click or circle-drag around Central Bobbin!`
+          : `Anchored on ${targetNode.label} (${state.spoolThreads[nodeId]}/${targetNode.spoolMax} thread). Follow a glowing NEXT ring!`
       );
       return true;
     }
@@ -356,7 +460,7 @@
     }
 
     const fromId = state.activeNodeId;
-    const fromNode = NODE_DEFINITIONS[fromId];
+    const fromNode = nodes[fromId];
 
     const hit = segmentHitsObstacle(
       fromNode.x,
@@ -383,7 +487,7 @@
     const key = edgeKey(fromId, nodeId);
     if (state.litSeams.has(key)) {
       spawnBurst(targetNode.x, targetNode.y, "#ffaa44", 12);
-      spendInvalidThread(fromId, "That seam is already wound around those pegs!");
+      spendInvalidThread(fromId, "That seam is already wound!");
       return false;
     }
 
@@ -391,12 +495,12 @@
       state.spoolThreads[fromId] = 0;
       spawnBurst(fromNode.x, fromNode.y, "#ff5e3a", 16);
       triggerLose(
-        `${fromNode.label} spool ran out of thread (${SEAM_THREAD_COST} needed).`
+        `${fromNode.label} ran out of thread (${SEAM_THREAD_COST} needed).`
       );
       return false;
     }
 
-    // Valid thread wind: consume limited thread from source spool
+    // Valid thread wind: consume limited thread from source node
     state.spoolThreads[fromId] -= SEAM_THREAD_COST;
     state.litSeams.add(key);
     state.seamPulse.set(key, 1.0);
@@ -420,33 +524,39 @@
     }
     spawnBurst(targetNode.x, targetNode.y, "#ffe08a", 20);
 
-    if (state.litSeams.size === TARGET_SEAMS.length) {
+    if (state.litSeams.size === seams.length) {
       state.mode = "won";
-      for (const n of NODE_DEFINITIONS) {
+      for (const n of nodes) {
         state.bobbinSpins[n.id] = 8.0;
         spawnBurst(n.x, n.y, "#ffd37a", 16);
       }
-      setStatus("Target Seam Pattern Complete! Press R or click Restart to play again.");
+      if (lvl.isTutorial) {
+        setStatus(
+          "Level 1 Tutorial Complete! Click Next: Level 2 (or press Enter) to play the full cavern stage."
+        );
+      } else {
+        setStatus("Target Seam Pattern Complete! Press R or click Restart to play again.");
+      }
       return true;
     }
 
     const remainingFromHere = getRemainingSeamsFrom(state.activeNodeId);
     if (remainingFromHere.length === 0) {
-      triggerLose(
-        "Dead end reached! Hint: start at SW Base or SE Base to wind all 8 seams."
-      );
+      triggerLose(lvl.deadEndHint);
       return true;
     }
 
     if (state.spoolThreads[nodeId] < SEAM_THREAD_COST) {
       triggerLose(
-        `${targetNode.label} spool has only ${state.spoolThreads[nodeId]} thread left—too short for the next seam!`
+        `${targetNode.label} has only ${state.spoolThreads[nodeId]} thread left—too short for the next seam!`
       );
       return true;
     }
 
     setStatus(
-      `Wound around ${targetNode.label} (${state.litSeams.size}/${TARGET_SEAMS.length}). ${targetNode.short} spool: ${state.spoolThreads[nodeId]}/${targetNode.spoolMax} thread.`
+      lvl.isTutorial && state.litSeams.size === 1
+        ? `Great! Wound onto ${targetNode.label} (1/${seams.length}). Now finish at the remaining peg!`
+        : `Wound around ${targetNode.label} (${state.litSeams.size}/${seams.length}). ${targetNode.short}: ${state.spoolThreads[nodeId]}/${targetNode.spoolMax} thread.`
     );
     return true;
   }
@@ -454,17 +564,19 @@
   function unwindLastSeam() {
     if (state.mode !== "playing") return;
     state.hookedBobbin = null;
+    const nodes = getNodes();
+    const seams = getSeams();
 
     if (state.woundSeamsOrder.length === 0) {
       if (state.activeNodeId !== null) {
-        const prev = NODE_DEFINITIONS[state.activeNodeId];
+        const prev = nodes[state.activeNodeId];
         state.pegWraps[state.activeNodeId] = Math.max(
           0,
           state.pegWraps[state.activeNodeId] - 1
         );
         state.activeNodeId = null;
         state.visitedOrder = [];
-        setStatus(`Unwound starting anchor from ${prev.label}. Choose SW Base or SE Base.`);
+        setStatus(`Unwound starting anchor from ${prev.label}.`);
       }
       return;
     }
@@ -475,7 +587,7 @@
     state.visitedOrder.pop();
     state.pegWraps[last.toId] = Math.max(0, state.pegWraps[last.toId] - 1);
     state.activeNodeId = last.fromId;
-    const backNode = NODE_DEFINITIONS[last.fromId];
+    const backNode = nodes[last.fromId];
     state.spoolThreads[last.fromId] = Math.min(
       backNode.spoolMax,
       state.spoolThreads[last.fromId] + last.cost
@@ -485,7 +597,7 @@
     state.tabCycleIndex = 0;
     spawnBurst(backNode.x, backNode.y, "#ffca7a", 10);
     setStatus(
-      `Unwound seam back to ${backNode.label} (+${last.cost} thread restored: ${state.spoolThreads[last.fromId]}/${backNode.spoolMax}).`
+      `Unwound seam back to ${backNode.label} (${state.litSeams.size}/${seams.length}).`
     );
   }
 
@@ -504,7 +616,7 @@
     };
   }
 
-  // Mouse Input: Help toggle, click-wind, or drag-and-sweep around bobbin pegs
+  // Mouse Input
   canvas.addEventListener("mousedown", (e) => {
     const pos = getCanvasCoords(e.clientX, e.clientY);
     state.pointer = pos;
@@ -525,7 +637,16 @@
     }
 
     if (state.mode !== "playing") {
-      if (pointInRect(pos.x, pos.y, OVERLAY_BTN)) {
+      if (state.mode === "won" && state.levelIndex < LEVELS.length - 1) {
+        if (pointInRect(pos.x, pos.y, OVERLAY_NEXT_BTN)) {
+          loadLevel(state.levelIndex + 1);
+          return;
+        }
+        if (pointInRect(pos.x, pos.y, OVERLAY_REPLAY_BTN)) {
+          resetGame();
+          return;
+        }
+      } else if (pointInRect(pos.x, pos.y, OVERLAY_BTN)) {
         resetGame();
       }
       return;
@@ -533,7 +654,7 @@
 
     const hitId = findNodeAt(pos.x, pos.y, 32);
     if (hitId !== null) {
-      const node = NODE_DEFINITIONS[hitId];
+      const node = getNodes()[hitId];
       state.wisp.x = node.x;
       state.wisp.y = node.y;
 
@@ -560,8 +681,10 @@
       return;
     }
 
+    const nodes = getNodes();
+
     if (state.hookedBobbin !== null) {
-      const nb = NODE_DEFINITIONS[state.hookedBobbin.nodeId];
+      const nb = nodes[state.hookedBobbin.nodeId];
       const dist = Math.hypot(pos.x - nb.x, pos.y - nb.y);
 
       if (dist > PEG_HOOK_RADIUS + 22) {
@@ -590,8 +713,8 @@
 
     const nearId = findNodeAt(pos.x, pos.y, PEG_HOOK_RADIUS);
     if (nearId !== null && nearId !== state.activeNodeId) {
-      const fromNode = NODE_DEFINITIONS[state.activeNodeId];
-      const targetNode = NODE_DEFINITIONS[nearId];
+      const fromNode = nodes[state.activeNodeId];
+      const targetNode = nodes[nearId];
 
       const hit = segmentHitsObstacle(
         fromNode.x,
@@ -628,7 +751,7 @@
         sweptAngle: 0,
       };
       setStatus(
-        `Hooked ${targetNode.label} pegs — circle around to wind (${SEAM_THREAD_COST} thread)!`
+        `Hooked ${targetNode.label} — circle around to wind (${SEAM_THREAD_COST} thread)!`
       );
     }
   });
@@ -643,7 +766,7 @@
       } else {
         state.hookedBobbin = null;
         setStatus(
-          "Sweep around the bobbin pegs (or click the bobbin) to finish winding.",
+          "Sweep around the pegs (or click the node) to finish winding.",
           true
         );
       }
@@ -687,13 +810,26 @@
 
     if (state.showHelp) return;
 
+    // Advance from Level 1 win screen into Level 2
+    if (
+      state.mode === "won" &&
+      state.levelIndex < LEVELS.length - 1 &&
+      (key === "enter" || key === " " || key === "n")
+    ) {
+      loadLevel(state.levelIndex + 1);
+      return;
+    }
+
     if (key === "tab" && state.mode === "playing") {
       cycleWispToNextTarget();
       return;
     }
 
     if (["1", "2", "3", "4", "5"].includes(key) && state.mode === "playing") {
-      moveWispToBobbin(Number(key) - 1);
+      const idx = Number(key) - 1;
+      if (idx < getNodes().length) {
+        moveWispToBobbin(idx);
+      }
       return;
     }
 
@@ -708,7 +844,7 @@
         selectOrLinkNode(nearId, 1, false);
       } else {
         setStatus(
-          "Move the wisp onto a bobbin with WASD/Arrows or press Tab to jump to one.",
+          "Move the wisp onto a peg/bobbin with WASD/Arrows or press Tab to jump to one.",
           true
         );
       }
@@ -728,8 +864,17 @@
     helpBtn.addEventListener("click", () => toggleHelp());
   }
 
+  if (levelBtn) {
+    levelBtn.addEventListener("click", () => {
+      toggleHelp(false);
+      loadLevel(state.levelIndex === 0 ? 1 : 0);
+    });
+  }
+
   // Simulation Update
   function update(dt) {
+    const lvl = getLevel();
+    const nodes = lvl.nodes;
     state.time += dt;
 
     if (state.flashTimer > 0) {
@@ -739,11 +884,11 @@
       state.wisp.hitFlash = Math.max(0, state.wisp.hitFlash - dt);
     }
 
-    const gearSpeed = 0.38 + state.gearMomentum * 2.6;
+    const gearSpeed = lvl.idleGearSpeed + state.gearMomentum * 2.4;
     state.gearAngle += gearSpeed * dt;
     state.gearMomentum = Math.max(0, state.gearMomentum - dt * 0.75);
 
-    for (let i = 0; i < NODE_DEFINITIONS.length; i++) {
+    for (let i = 0; i < nodes.length; i++) {
       state.bobbinAngles[i] += state.bobbinSpins[i] * dt;
       state.bobbinSpins[i] = Math.max(0, state.bobbinSpins[i] - dt * 4.2);
     }
@@ -807,7 +952,7 @@
           Math.min(HEIGHT - HINT_BAR_HEIGHT - margin, nextY)
         );
 
-        for (const obs of OBSTACLES) {
+        for (const obs of getObstacles()) {
           const dx = state.wisp.x - obs.x;
           const dy = state.wisp.y - obs.y;
           const dist = Math.hypot(dx, dy);
@@ -833,7 +978,7 @@
       HEIGHT * 0.5,
       WIDTH * 0.72
     );
-    bgGrad.addColorStop(0, "#331b0b");
+    bgGrad.addColorStop(0, getLevel().isTutorial ? "#381e0c" : "#331b0b");
     bgGrad.addColorStop(0.55, "#1b0e06");
     bgGrad.addColorStop(1, "#090503");
     ctx.fillStyle = bgGrad;
@@ -937,33 +1082,36 @@
   }
 
   function drawPuzzleRingAndGears() {
+    const lvl = getLevel();
+    const gears = getGears();
+    const nodes = getNodes();
     ctx.save();
 
     ctx.strokeStyle = "rgba(255, 180, 76, 0.16)";
     ctx.lineWidth = 10;
     ctx.beginPath();
-    ctx.arc(RING_CENTER.x, RING_CENTER.y, 196, 0, Math.PI * 2);
+    ctx.arc(RING_CENTER.x, RING_CENTER.y, lvl.ringRadius, 0, Math.PI * 2);
     ctx.stroke();
 
     ctx.strokeStyle = "rgba(255, 206, 120, 0.28)";
     ctx.lineWidth = 1.5;
     ctx.setLineDash([6, 10]);
     ctx.beginPath();
-    ctx.arc(RING_CENTER.x, RING_CENTER.y, 196, 0, Math.PI * 2);
+    ctx.arc(RING_CENTER.x, RING_CENTER.y, lvl.ringRadius, 0, Math.PI * 2);
     ctx.stroke();
     ctx.setLineDash([]);
 
     const couplingAlpha = 0.14 + state.gearMomentum * 0.38;
     ctx.strokeStyle = `rgba(255, 178, 66, ${couplingAlpha})`;
     ctx.lineWidth = 2;
-    for (const node of NODE_DEFINITIONS) {
+    for (const node of nodes) {
       ctx.beginPath();
-      ctx.moveTo(GEARS[0].x, GEARS[0].y);
+      ctx.moveTo(gears[0].x, gears[0].y);
       ctx.lineTo(node.x, node.y);
       ctx.stroke();
     }
 
-    for (const gear of GEARS) {
+    for (const gear of gears) {
       drawCogGear(
         gear.x,
         gear.y,
@@ -1056,7 +1204,7 @@
   }
 
   function drawObstacles() {
-    for (const obs of OBSTACLES) {
+    for (const obs of getObstacles()) {
       ctx.save();
       ctx.translate(obs.x, obs.y);
 
@@ -1109,14 +1257,16 @@
   }
 
   function drawThreadAndTargetSeams() {
+    const nodes = getNodes();
+    const seams = getSeams();
     const reachableIds =
       state.mode === "playing" && state.activeNodeId !== null
         ? new Set(getReachableNextIds(state.activeNodeId))
         : new Set();
 
-    for (const [u, v] of TARGET_SEAMS) {
-      const a = NODE_DEFINITIONS[u];
-      const b = NODE_DEFINITIONS[v];
+    for (const [u, v] of seams) {
+      const a = nodes[u];
+      const b = nodes[v];
       const key = edgeKey(u, v);
       const isLit = state.litSeams.has(key);
 
@@ -1137,7 +1287,6 @@
         ctx.lineTo(b.x, b.y);
         ctx.stroke();
 
-        // Directional chevron hint along reachable next seams
         if (isNextCandidate && state.mode === "playing") {
           const from = u === state.activeNodeId ? a : b;
           const to = u === state.activeNodeId ? b : a;
@@ -1199,13 +1348,14 @@
     }
 
     if (state.mode === "playing" && state.activeNodeId !== null && !state.showHelp) {
-      const from = NODE_DEFINITIONS[state.activeNodeId];
+      const from = nodes[state.activeNodeId];
 
       if (state.hookedBobbin !== null) {
         const hb = state.hookedBobbin;
-        const target = NODE_DEFINITIONS[hb.nodeId];
-        const entryX = target.x + Math.cos(hb.entryAngle) * PEG_RING_R;
-        const entryY = target.y + Math.sin(hb.entryAngle) * PEG_RING_R;
+        const target = nodes[hb.nodeId];
+        const ringR = target.kind === "peg" ? 15 : PEG_RING_R;
+        const entryX = target.x + Math.cos(hb.entryAngle) * ringR;
+        const entryY = target.y + Math.sin(hb.entryAngle) * ringR;
 
         ctx.save();
         ctx.shadowColor = "#ffaa33";
@@ -1221,18 +1371,11 @@
         ctx.strokeStyle = "#fff4bd";
         ctx.lineWidth = 3.5;
         ctx.beginPath();
-        ctx.arc(
-          target.x,
-          target.y,
-          PEG_RING_R,
-          hb.entryAngle,
-          endAngle,
-          hb.sweptAngle < 0
-        );
+        ctx.arc(target.x, target.y, ringR, hb.entryAngle, endAngle, hb.sweptAngle < 0);
         ctx.stroke();
 
-        const arcEndX = target.x + Math.cos(endAngle) * PEG_RING_R;
-        const arcEndY = target.y + Math.sin(endAngle) * PEG_RING_R;
+        const arcEndX = target.x + Math.cos(endAngle) * ringR;
+        const arcEndY = target.y + Math.sin(endAngle) * ringR;
         ctx.setLineDash([4, 4]);
         ctx.strokeStyle = "rgba(255, 240, 175, 0.85)";
         ctx.lineWidth = 2;
@@ -1258,22 +1401,169 @@
     }
   }
 
-  // Amber-Resin Bobbins with Radial Winding Pegs & On-Board Hints
-  function drawBobbins() {
+  function drawSinglePegPost(node, isActive, isHovered, isHooked, wraps, spoolRatio) {
+    // Octagonal brass-amber peg pedestal
+    const baseR = isActive ? 19 : 17;
+    ctx.beginPath();
+    for (let i = 0; i < 8; i++) {
+      const a = (Math.PI / 4) * i + Math.PI / 8;
+      const px = Math.cos(a) * baseR;
+      const py = Math.sin(a) * baseR;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+
+    const pedGrad = ctx.createRadialGradient(-4, -4, 2, 0, 0, baseR);
+    pedGrad.addColorStop(0, isActive ? "#ffe49e" : "#8b4b18");
+    pedGrad.addColorStop(1, "#2f1707");
+    ctx.fillStyle = pedGrad;
+    ctx.fill();
+    ctx.strokeStyle = isActive || isHovered ? "#fff4bd" : "#d9923b";
+    ctx.lineWidth = isActive ? 2.2 : 1.5;
+    ctx.stroke();
+
+    // Thread loop wrapped around the peg post
+    if (wraps > 0 || spoolRatio < 1) {
+      ctx.strokeStyle = "#ffe084";
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.arc(0, 0, 11.5, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // Tall central brass peg post & glowing cap
+    ctx.fillStyle = isHooked || isActive ? "#fff1ba" : "#ebb254";
+    ctx.strokeStyle = "#5c2806";
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.arc(0, 0, 7.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = "#fff9e6";
+    ctx.beginPath();
+    ctx.arc(-1.8, -1.8, 2.2, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  function drawSingleBobbinMechanism(node, isActive, isHovered, isHooked, wraps, spoolRatio, isLow, allDoneHere) {
+    ctx.save();
+    ctx.rotate(state.bobbinAngles[node.id] + state.gearAngle * 0.25);
+
+    const collarR = isActive ? 25 : 22;
+    const collarInner = collarR - 4;
+    const teeth = 10;
+    ctx.beginPath();
+    const step = (Math.PI * 2) / teeth;
+    for (let i = 0; i < teeth; i++) {
+      const a0 = i * step;
+      const a1 = a0 + step * 0.25;
+      const a2 = a0 + step * 0.65;
+      const a3 = a0 + step * 0.9;
+      if (i === 0) ctx.moveTo(Math.cos(a0) * collarInner, Math.sin(a0) * collarInner);
+      else ctx.lineTo(Math.cos(a0) * collarInner, Math.sin(a0) * collarInner);
+      ctx.lineTo(Math.cos(a1) * collarR, Math.sin(a1) * collarR);
+      ctx.lineTo(Math.cos(a2) * collarR, Math.sin(a2) * collarR);
+      ctx.lineTo(Math.cos(a3) * collarInner, Math.sin(a3) * collarInner);
+    }
+    ctx.closePath();
+    ctx.fillStyle = "#3f2410";
+    ctx.fill();
+    ctx.strokeStyle = isActive || isHovered ? "#ffe296" : "#c78338";
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+
+    const flangeR = isActive ? 18 : 16;
+    ctx.fillStyle = "#3b1b08";
+    ctx.beginPath();
+    ctx.arc(0, 0, flangeR, 0, Math.PI * 2);
+    ctx.fill();
+
+    if (spoolRatio > 0) {
+      const coilR = 5.5 + (flangeR - 6) * spoolRatio;
+      const coilGrad = ctx.createRadialGradient(-3, -3, 2, 0, 0, coilR);
+      coilGrad.addColorStop(0, isActive ? "#fff5c8" : "#ffd47a");
+      coilGrad.addColorStop(0.75, "#e0871d");
+      coilGrad.addColorStop(1, "#8c4208");
+      ctx.fillStyle = coilGrad;
+      ctx.beginPath();
+      ctx.arc(0, 0, coilR, 0, Math.PI * 2);
+      ctx.fill();
+
+      const visibleCoils = Math.max(1, Math.ceil(spoolRatio * 4));
+      for (let c = 0; c < visibleCoils; c++) {
+        const rr = 6.5 + c * 2.3;
+        if (rr <= coilR) {
+          ctx.strokeStyle = c === visibleCoils - 1 ? "#fff4bd" : "rgba(255, 198, 86, 0.85)";
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.arc(0, 0, rr, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+      }
+    }
+
+    ctx.strokeStyle = isLow && !allDoneHere ? "#ff7954" : isActive ? "#fff8dc" : "#ffcf82";
+    ctx.lineWidth = isActive ? 2.2 : 1.4;
+    ctx.beginPath();
+    ctx.arc(0, 0, flangeR, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // 4 Radial Brass-Amber Bobbin Pegs
+    for (let p = 0; p < PEG_COUNT; p++) {
+      const pa = (Math.PI * 2 * p) / PEG_COUNT + Math.PI / 4;
+      const px = Math.cos(pa) * PEG_RING_R;
+      const py = Math.sin(pa) * PEG_RING_R;
+
+      ctx.fillStyle = "rgba(20, 8, 2, 0.7)";
+      ctx.beginPath();
+      ctx.arc(px + 1.5, py + 1.5, 4.2, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = wraps > 0 || isHooked ? "#ffe28a" : "#d98d36";
+      ctx.strokeStyle = "#5c2706";
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.arc(px, py, 3.8, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = "#fff8dc";
+      ctx.beginPath();
+      ctx.arc(px - 0.8, py - 0.8, 1.3, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.fillStyle = "#fff5cc";
+    ctx.strokeStyle = "#8a4208";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(0, 0, 4.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.restore();
+  }
+
+  // Draw Bobbins and Tutorial Pegs with Hints & Thread Gauges
+  function drawNodes() {
+    const lvl = getLevel();
+    const nodes = getNodes();
     const wispNearId = findNodeAt(state.wisp.x, state.wisp.y, 36);
     const reachableIds =
       state.mode === "playing" && state.activeNodeId !== null
         ? new Set(getReachableNextIds(state.activeNodeId))
         : new Set();
 
-    for (const node of NODE_DEFINITIONS) {
+    for (const node of nodes) {
       const isActive = state.activeNodeId === node.id;
       const isHovered = state.hoveredNodeId === node.id || wispNearId === node.id;
       const isHooked = state.hookedBobbin && state.hookedBobbin.nodeId === node.id;
       const isStartHint =
         state.mode === "playing" &&
         state.activeNodeId === null &&
-        (node.id === 3 || node.id === 4);
+        lvl.recommendedStarts.includes(node.id);
       const isNextTarget = reachableIds.has(node.id);
       const remainingSeams = getRemainingSeamsFrom(node.id).length;
       const wraps = state.pegWraps[node.id];
@@ -1306,7 +1596,6 @@
       ctx.arc(0, 0, haloR, 0, Math.PI * 2);
       ctx.fill();
 
-      // Pulsing guide ring for valid NEXT targets or recommended START spools
       if ((isNextTarget || isStartHint) && !isHooked && state.mode === "playing") {
         ctx.save();
         ctx.strokeStyle = isNextTarget
@@ -1343,116 +1632,34 @@
         ctx.fillText(`WIND ${Math.round(pct * 100)}%`, 0, -40);
       }
 
-      ctx.save();
-      ctx.rotate(state.bobbinAngles[node.id] + state.gearAngle * 0.25);
-
-      const collarR = isActive ? 25 : 22;
-      const collarInner = collarR - 4;
-      const teeth = 10;
-      ctx.beginPath();
-      const step = (Math.PI * 2) / teeth;
-      for (let i = 0; i < teeth; i++) {
-        const a0 = i * step;
-        const a1 = a0 + step * 0.25;
-        const a2 = a0 + step * 0.65;
-        const a3 = a0 + step * 0.9;
-        if (i === 0) ctx.moveTo(Math.cos(a0) * collarInner, Math.sin(a0) * collarInner);
-        else ctx.lineTo(Math.cos(a0) * collarInner, Math.sin(a0) * collarInner);
-        ctx.lineTo(Math.cos(a1) * collarR, Math.sin(a1) * collarR);
-        ctx.lineTo(Math.cos(a2) * collarR, Math.sin(a2) * collarR);
-        ctx.lineTo(Math.cos(a3) * collarInner, Math.sin(a3) * collarInner);
+      if (node.kind === "peg") {
+        drawSinglePegPost(node, isActive, isHovered, isHooked, wraps, spoolRatio);
+      } else {
+        drawSingleBobbinMechanism(
+          node,
+          isActive,
+          isHovered,
+          isHooked,
+          wraps,
+          spoolRatio,
+          isLow,
+          allDoneHere
+        );
       }
-      ctx.closePath();
-      ctx.fillStyle = "#3f2410";
-      ctx.fill();
-      ctx.strokeStyle = isActive || isHovered ? "#ffe296" : "#c78338";
-      ctx.lineWidth = 1.4;
-      ctx.stroke();
-
-      const flangeR = isActive ? 18 : 16;
-      ctx.fillStyle = "#3b1b08";
-      ctx.beginPath();
-      ctx.arc(0, 0, flangeR, 0, Math.PI * 2);
-      ctx.fill();
-
-      if (spoolRatio > 0) {
-        const coilR = 5.5 + (flangeR - 6) * spoolRatio;
-        const coilGrad = ctx.createRadialGradient(-3, -3, 2, 0, 0, coilR);
-        coilGrad.addColorStop(0, isActive ? "#fff5c8" : "#ffd47a");
-        coilGrad.addColorStop(0.75, "#e0871d");
-        coilGrad.addColorStop(1, "#8c4208");
-        ctx.fillStyle = coilGrad;
-        ctx.beginPath();
-        ctx.arc(0, 0, coilR, 0, Math.PI * 2);
-        ctx.fill();
-
-        const visibleCoils = Math.max(1, Math.ceil(spoolRatio * 4));
-        for (let c = 0; c < visibleCoils; c++) {
-          const rr = 6.5 + c * 2.3;
-          if (rr <= coilR) {
-            ctx.strokeStyle = c === visibleCoils - 1 ? "#fff4bd" : "rgba(255, 198, 86, 0.85)";
-            ctx.lineWidth = 1.2;
-            ctx.beginPath();
-            ctx.arc(0, 0, rr, 0, Math.PI * 2);
-            ctx.stroke();
-          }
-        }
-      }
-
-      ctx.strokeStyle = isLow && !allDoneHere ? "#ff7954" : isActive ? "#fff8dc" : "#ffcf82";
-      ctx.lineWidth = isActive ? 2.2 : 1.4;
-      ctx.beginPath();
-      ctx.arc(0, 0, flangeR, 0, Math.PI * 2);
-      ctx.stroke();
-
-      // 4 Radial Brass-Amber Bobbin Pegs
-      for (let p = 0; p < PEG_COUNT; p++) {
-        const pa = (Math.PI * 2 * p) / PEG_COUNT + Math.PI / 4;
-        const px = Math.cos(pa) * PEG_RING_R;
-        const py = Math.sin(pa) * PEG_RING_R;
-
-        ctx.fillStyle = "rgba(20, 8, 2, 0.7)";
-        ctx.beginPath();
-        ctx.arc(px + 1.5, py + 1.5, 4.2, 0, Math.PI * 2);
-        ctx.fill();
-
-        ctx.fillStyle = wraps > 0 || isHooked ? "#ffe28a" : "#d98d36";
-        ctx.strokeStyle = "#5c2706";
-        ctx.lineWidth = 1.2;
-        ctx.beginPath();
-        ctx.arc(px, py, 3.8, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-
-        ctx.fillStyle = "#fff8dc";
-        ctx.beginPath();
-        ctx.arc(px - 0.8, py - 0.8, 1.3, 0, Math.PI * 2);
-        ctx.fill();
-      }
-
-      ctx.fillStyle = "#fff5cc";
-      ctx.strokeStyle = "#8a4208";
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.arc(0, 0, 4.5, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-
-      ctx.restore();
 
       for (const anim of state.windAnims) {
         if (anim.nodeId !== node.id) continue;
         const sweep = anim.progress * Math.PI * 1.6 * anim.dir;
+        const animR = node.kind === "peg" ? 18 : PEG_RING_R + 3;
         ctx.save();
         ctx.strokeStyle = `rgba(255, 245, 190, ${1 - anim.progress * 0.6})`;
         ctx.lineWidth = 3;
         ctx.beginPath();
-        ctx.arc(0, 0, PEG_RING_R + 3, 0, sweep, anim.dir < 0);
+        ctx.arc(0, 0, animR, 0, sweep, anim.dir < 0);
         ctx.stroke();
         ctx.restore();
       }
 
-      // Bobbin number badge + label + per-spool thread bar underneath
       ctx.font = "600 12px Segoe UI, sans-serif";
       ctx.textAlign = "center";
       ctx.fillStyle = isActive ? "#fff1ba" : "rgba(248, 232, 205, 0.9)";
@@ -1469,7 +1676,7 @@
       ctx.fillStyle = isLow ? "#ff987a" : "#e3c08d";
       ctx.fillText(`${spoolThread}/${node.spoolMax}`, 0, 62);
 
-      // Contextual on-board hint pills above bobbins
+      // Contextual on-board hint pills
       if (!isHooked && state.mode === "playing" && !state.showHelp) {
         if (isStartHint) {
           drawHintPill(
@@ -1479,6 +1686,15 @@
             "rgba(42, 24, 9, 0.92)",
             "rgba(255, 211, 122, 0.8)",
             "#ffe596"
+          );
+        } else if (lvl.isTutorial && isNextTarget) {
+          drawHintPill(
+            0,
+            -38,
+            node.kind === "bobbin" ? "WIND BOBBIN" : "FINISH HERE",
+            "rgba(22, 38, 20, 0.94)",
+            "rgba(165, 240, 145, 0.85)",
+            "#d9ffd0"
           );
         } else if (isNextTarget && isHovered) {
           drawHintPill(
@@ -1524,7 +1740,6 @@
 
     ctx.restore();
 
-    // Inline keyboard action hint near wisp when focused on a bobbin
     if (
       state.mode === "playing" &&
       !state.showHelp &&
@@ -1581,15 +1796,25 @@
   }
 
   function drawSidePanels() {
+    const lvl = getLevel();
+    const nodes = getNodes();
+    const seams = getSeams();
     ctx.save();
 
-    // 1. Target Seam Pattern Blueprint Card
+    // 1. Target Seam Pattern Blueprint Card (auto-scaled to current level)
     drawPanelFrame(PATTERN_PANEL, "TARGET SEAM PATTERN");
 
-    const minX = 185;
-    const maxX = 575;
-    const minY = 142;
-    const maxY = 454;
+    const xs = nodes.map((n) => n.x);
+    const ys = nodes.map((n) => n.y);
+    const rawMinX = Math.min(...xs);
+    const rawMaxX = Math.max(...xs);
+    const rawMinY = Math.min(...ys);
+    const rawMaxY = Math.max(...ys);
+    const spanX = Math.max(120, rawMaxX - rawMinX);
+    const spanY = Math.max(120, rawMaxY - rawMinY);
+    const minX = rawMinX - (spanX - (rawMaxX - rawMinX)) / 2;
+    const minY = rawMinY - (spanY - (rawMaxY - rawMinY)) / 2;
+
     const mapBox = {
       x: PATTERN_PANEL.x + 34,
       y: PATTERN_PANEL.y + 46,
@@ -1598,13 +1823,13 @@
     };
 
     const mapNode = (node) => ({
-      x: mapBox.x + ((node.x - minX) / (maxX - minX)) * mapBox.w,
-      y: mapBox.y + ((node.y - minY) / (maxY - minY)) * mapBox.h,
+      x: mapBox.x + ((node.x - minX) / spanX) * mapBox.w,
+      y: mapBox.y + ((node.y - minY) / spanY) * mapBox.h,
     });
 
-    for (const [u, v] of TARGET_SEAMS) {
-      const p1 = mapNode(NODE_DEFINITIONS[u]);
-      const p2 = mapNode(NODE_DEFINITIONS[v]);
+    for (const [u, v] of seams) {
+      const p1 = mapNode(nodes[u]);
+      const p2 = mapNode(nodes[v]);
       const isLit = state.litSeams.has(edgeKey(u, v));
 
       ctx.save();
@@ -1623,28 +1848,35 @@
       ctx.restore();
     }
 
-    for (const node of NODE_DEFINITIONS) {
+    for (const node of nodes) {
       const p = mapNode(node);
       const isActive = state.activeNodeId === node.id;
       ctx.fillStyle = isActive ? "#fff2bf" : "#d9821e";
       ctx.strokeStyle = "#ffd37a";
       ctx.lineWidth = 1.4;
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, isActive ? 5.5 : 4.2, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
+      if (node.kind === "peg") {
+        ctx.fillRect(p.x - 4, p.y - 4, 8, 8);
+        ctx.strokeRect(p.x - 4, p.y - 4, 8, 8);
+      } else {
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, isActive ? 6 : 4.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
     }
 
     ctx.font = "400 11px Segoe UI, sans-serif";
     ctx.fillStyle = "#d9b482";
     ctx.textAlign = "center";
     ctx.fillText(
-      `Wind all ${TARGET_SEAMS.length} seams (${SEAM_THREAD_COST} thread each)`,
+      lvl.isTutorial
+        ? "Tutorial: 1 Bobbin + 2 Pegs (2 seams)"
+        : `Wind all ${seams.length} seams (${SEAM_THREAD_COST} thread each)`,
       PATTERN_PANEL.x + PATTERN_PANEL.w / 2,
       PATTERN_PANEL.y + PATTERN_PANEL.h - 12
     );
 
-    // 2. Per-Spool Thread Reserves & Quick Hints Card
+    // 2. Per-Spool Thread Reserves Card
     drawPanelFrame(MECHANISM_PANEL, "SPOOL RESERVES");
 
     let rowY = MECHANISM_PANEL.y + 52;
@@ -1652,7 +1884,7 @@
     const barX = MECHANISM_PANEL.x + 68;
     const barW = 92;
 
-    for (const node of NODE_DEFINITIONS) {
+    for (const node of nodes) {
       const thr = getEffectiveSpoolThread(node.id);
       const ratio = thr / node.spoolMax;
       const isActive = state.activeNodeId === node.id;
@@ -1683,6 +1915,14 @@
       rowY += rowStep;
     }
 
+    if (lvl.isTutorial) {
+      ctx.textAlign = "left";
+      ctx.font = "400 11px Segoe UI, sans-serif";
+      ctx.fillStyle = "#c9965b";
+      ctx.fillText("No hazards in Level 1 tutorial.", MECHANISM_PANEL.x + 16, rowY + 8);
+      ctx.fillText("Learn winding before Level 2!", MECHANISM_PANEL.x + 16, rowY + 26);
+    }
+
     const tipY = MECHANISM_PANEL.y + MECHANISM_PANEL.h - 46;
     const spinningFast = state.gearMomentum > 0.12;
     ctx.textAlign = "left";
@@ -1696,7 +1936,7 @@
     ctx.font = "400 11px Segoe UI, sans-serif";
     ctx.fillStyle = "#c9965b";
     ctx.fillText(
-      "Tip: Start SW/SE · Tab: Next · Z: Undo",
+      "Tab: Next · Z: Undo · R: Restart",
       MECHANISM_PANEL.x + 16,
       tipY + 18
     );
@@ -1730,7 +1970,6 @@
     ctx.restore();
   }
 
-  // Persistent Bottom On-Screen Controls & Hints Strip
   function drawBottomHintBar() {
     const y = HEIGHT - HINT_BAR_HEIGHT;
     ctx.save();
@@ -1748,7 +1987,7 @@
     ctx.font = "600 11.5px Segoe UI, sans-serif";
     ctx.fillStyle = "#e6cfa9";
     ctx.fillText(
-      "CONTROLS:  [Click / Drag Pegs] Wind   ·   [WASD / Arrows] Move Wisp   ·   [Tab / 1-5] Focus Bobbin   ·   [Space / Enter] Anchor & Wind   ·   [Z] Unwind   ·   [R] Restart   ·   [H] Guide",
+      "CONTROLS:  [Click / Drag Pegs] Wind   ·   [WASD / Arrows] Move Wisp   ·   [Tab / 1-5] Focus   ·   [Space / Enter] Anchor & Wind   ·   [Z] Unwind   ·   [R] Restart   ·   [H] Guide",
       WIDTH / 2,
       y + 20
     );
@@ -1756,6 +1995,9 @@
   }
 
   function drawHUD() {
+    const lvl = getLevel();
+    const seams = getSeams();
+    const totalMax = getTotalThreadMax();
     ctx.save();
     ctx.fillStyle = "rgba(12, 7, 4, 0.9)";
     ctx.fillRect(0, 0, WIDTH, HUD_HEIGHT);
@@ -1770,11 +2012,11 @@
     ctx.font = "700 14px Segoe UI, sans-serif";
     ctx.fillStyle = "#ffd37a";
     ctx.textAlign = "left";
-    ctx.fillText(`SEAMS WOUND: ${state.litSeams.size} / ${TARGET_SEAMS.length}`, 24, 28);
+    ctx.fillText(`SEAMS WOUND: ${state.litSeams.size} / ${seams.length}`, 24, 28);
 
     const barW = 190;
     const barH = 8;
-    const progress = state.litSeams.size / TARGET_SEAMS.length;
+    const progress = state.litSeams.size / seams.length;
     ctx.fillStyle = "rgba(255, 255, 255, 0.1)";
     ctx.fillRect(24, 38, barW, barH);
     ctx.fillStyle = "#ffaa33";
@@ -1783,27 +2025,39 @@
     ctx.textAlign = "center";
     ctx.font = "600 15px Segoe UI, sans-serif";
     ctx.fillStyle = "#f8ebd7";
-    ctx.fillText("Amber Caverns — Bobbin Seam Puzzle", WIDTH / 2, 27);
+    ctx.fillText(lvl.hudTitle, WIDTH / 2, 27);
     ctx.font = "400 12px Segoe UI, sans-serif";
     ctx.fillStyle = "#c9965b";
-    ctx.fillText(
-      state.activeNodeId === null
-        ? "Hint: Start on SW Base [4] or SE Base [5] to wind all 8 seams"
-        : "Follow glowing NEXT rings using mouse or keyboard (H for guide)",
-      WIDTH / 2,
-      47
-    );
+    if (lvl.isTutorial) {
+      ctx.fillText(
+        state.activeNodeId === null
+          ? "Step 1: Anchor on Left Peg [1] or Right Peg [3]"
+          : state.litSeams.size === 0
+          ? "Step 2: Wind thread onto Central Bobbin [2]"
+          : "Step 3: Finish on the remaining peg!",
+        WIDTH / 2,
+        47
+      );
+    } else {
+      ctx.fillText(
+        state.activeNodeId === null
+          ? "Hint: Start on SW Base [4] or SE Base [5] to wind all 8 seams"
+          : "Follow glowing NEXT rings using mouse or keyboard (H for guide)",
+        WIDTH / 2,
+        47
+      );
+    }
 
     const totalThread = getTotalThread();
     ctx.textAlign = "right";
     ctx.font = "700 14px Segoe UI, sans-serif";
-    ctx.fillStyle = totalThread <= 60 ? "#ff7954" : "#ffd37a";
-    ctx.fillText(`TOTAL THREAD: ${totalThread} / ${TOTAL_THREAD_MAX}`, WIDTH - 24, 28);
+    ctx.fillStyle = totalThread <= 40 ? "#ff7954" : "#ffd37a";
+    ctx.fillText(`TOTAL THREAD: ${totalThread} / ${totalMax}`, WIDTH - 24, 28);
 
     ctx.font = "400 12px Segoe UI, sans-serif";
     ctx.fillStyle = "#d9b482";
     if (state.activeNodeId !== null) {
-      const act = NODE_DEFINITIONS[state.activeNodeId];
+      const act = getNodes()[state.activeNodeId];
       const actThread = getEffectiveSpoolThread(act.id);
       ctx.fillText(
         `Active (${act.short}): ${actThread}/${act.spoolMax}`,
@@ -1811,7 +2065,7 @@
         47
       );
     } else {
-      ctx.fillText("Select a spool to begin", WIDTH - 24, 47);
+      ctx.fillText("Select a peg/bobbin to begin", WIDTH - 24, 47);
     }
 
     if (state.flashTimer > 0 && state.mode === "playing" && !state.showHelp) {
@@ -1849,20 +2103,20 @@
 
     const lines = [
       {
-        title: "GOAL",
-        body: "Wind all 8 target seams in 1 continuous chain before an active spool runs out.",
+        title: "LEVEL 1 (CALM TUTORIAL)",
+        body: "Anchor on Left Peg or Right Peg, wind around the Central Bobbin, then finish on the other peg.",
       },
       {
-        title: "MOUSE CONTROLS",
-        body: "Click any bobbin to anchor. Click a NEXT bobbin or drag & circle around its pegs to wind.",
+        title: "LEVEL 2 (COUPLED CAVERNS)",
+        body: "Wind all 8 target seams in 1 continuous chain before any active spool runs out of thread.",
       },
       {
-        title: "KEYBOARD CONTROLS",
-        body: "WASD / Arrows move wisp · Tab jumps to next valid bobbin · 1-5 snap · Space winds.",
+        title: "MOUSE & KEYBOARD CONTROLS",
+        body: "Click or circle-drag around pegs · WASD/Arrows move wisp · Tab/1-5 focus · Space winds.",
       },
       {
-        title: "UNDO & TIP",
-        body: "Press Z to unwind & refund thread · Start on SW Base [4] or SE Base [5] to avoid dead ends.",
+        title: "UNDO & RESTART",
+        body: "Press Z to unwind & refund thread · Press R to restart current level · Switch levels below.",
       },
     ];
 
@@ -1900,6 +2154,10 @@
   function drawEndOverlay() {
     if (state.mode === "playing" || state.showHelp) return;
 
+    const lvl = getLevel();
+    const seams = getSeams();
+    const hasNextLevel = state.mode === "won" && state.levelIndex < LEVELS.length - 1;
+
     ctx.save();
     ctx.fillStyle = "rgba(8, 4, 2, 0.72)";
     ctx.fillRect(0, HUD_HEIGHT, WIDTH, HEIGHT - HUD_HEIGHT);
@@ -1921,7 +2179,11 @@
     ctx.font = "700 26px Segoe UI, sans-serif";
     ctx.fillStyle = state.mode === "won" ? "#ffd37a" : "#ff7e57";
     ctx.fillText(
-      state.mode === "won" ? "Seam Pattern Complete!" : "Spool Thread Depleted",
+      state.mode === "won"
+        ? lvl.isTutorial
+          ? "Tutorial Complete!"
+          : "Seam Pattern Complete!"
+        : "Spool Thread Depleted",
       WIDTH / 2,
       cy + 56
     );
@@ -1930,18 +2192,61 @@
     ctx.fillStyle = "#f2dfc3";
     const sub =
       state.mode === "won"
-        ? `Wound all ${TARGET_SEAMS.length} seams with ${getTotalThread()} total thread left.`
+        ? `Wound all ${seams.length} seams with ${getTotalThread()} total thread left.`
         : state.loseReason;
     ctx.fillText(sub, WIDTH / 2, cy + 96);
 
-    ctx.fillStyle = "#ff9f2e";
-    ctx.beginPath();
-    ctx.roundRect(OVERLAY_BTN.x, OVERLAY_BTN.y, OVERLAY_BTN.w, OVERLAY_BTN.h, 8);
-    ctx.fill();
+    if (hasNextLevel) {
+      ctx.fillStyle = "#ff9f2e";
+      ctx.beginPath();
+      ctx.roundRect(
+        OVERLAY_NEXT_BTN.x,
+        OVERLAY_NEXT_BTN.y,
+        OVERLAY_NEXT_BTN.w,
+        OVERLAY_NEXT_BTN.h,
+        8
+      );
+      ctx.fill();
 
-    ctx.font = "700 15px Segoe UI, sans-serif";
-    ctx.fillStyle = "#1c0e04";
-    ctx.fillText("Play Again (R)", WIDTH / 2, OVERLAY_BTN.y + 26);
+      ctx.font = "700 14px Segoe UI, sans-serif";
+      ctx.fillStyle = "#1c0e04";
+      ctx.fillText(
+        "Next: Level 2 (Enter)",
+        OVERLAY_NEXT_BTN.x + OVERLAY_NEXT_BTN.w / 2,
+        OVERLAY_NEXT_BTN.y + 26
+      );
+
+      ctx.fillStyle = "rgba(255, 185, 78, 0.16)";
+      ctx.strokeStyle = "rgba(255, 195, 96, 0.65)";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.roundRect(
+        OVERLAY_REPLAY_BTN.x,
+        OVERLAY_REPLAY_BTN.y,
+        OVERLAY_REPLAY_BTN.w,
+        OVERLAY_REPLAY_BTN.h,
+        8
+      );
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = "#ffd37a";
+      ctx.fillText(
+        "Replay Level 1 (R)",
+        OVERLAY_REPLAY_BTN.x + OVERLAY_REPLAY_BTN.w / 2,
+        OVERLAY_REPLAY_BTN.y + 26
+      );
+    } else {
+      ctx.fillStyle = "#ff9f2e";
+      ctx.beginPath();
+      ctx.roundRect(OVERLAY_BTN.x, OVERLAY_BTN.y, OVERLAY_BTN.w, OVERLAY_BTN.h, 8);
+      ctx.fill();
+
+      ctx.font = "700 15px Segoe UI, sans-serif";
+      ctx.fillStyle = "#1c0e04";
+      ctx.fillText("Play Again (R)", WIDTH / 2, OVERLAY_BTN.y + 26);
+    }
+
     ctx.restore();
   }
 
@@ -1951,7 +2256,7 @@
     drawPuzzleRingAndGears();
     drawObstacles();
     drawThreadAndTargetSeams();
-    drawBobbins();
+    drawNodes();
     drawWisp();
     drawParticles();
     drawSidePanels();
@@ -1972,6 +2277,6 @@
     requestAnimationFrame(gameLoop);
   }
 
-  resetGame();
+  loadLevel(0);
   requestAnimationFrame(gameLoop);
 })();
