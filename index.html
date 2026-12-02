@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Amber Caverns — 2D Puzzle</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <main class="game-shell">
+    <header class="top-bar">
+      <div class="title-group">
+        <span class="badge">PHASE 1</span>
+        <h1>Amber Caverns</h1>
+      </div>
+      <div class="controls-hint">
+        <span><strong>Mouse:</strong> Click / Drag nodes</span>
+        <span><strong>Keys:</strong> WASD / Arrows + Space</span>
+        <span><strong>Restart:</strong> R</span>
+      </div>
+    </header>
+
+    <section class="canvas-frame">
+      <canvas id="gameCanvas" width="960" height="600" aria-label="Amber Caverns 2D Puzzle Game"></canvas>
+    </section>
+
+    <footer class="bottom-bar">
+      <p id="statusMessage">Connect the glowing amber nodes to illuminate the fossilized cavern sigil while avoiding obsidian outcrops.</p>
+      <button id="restartBtn" type="button">Restart (R)</button>
+    </footer>
+  </main>
+
+  <script src="game.js"></script>
+</body>
+</html>
