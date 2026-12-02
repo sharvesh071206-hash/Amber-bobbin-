@@ -8,10 +8,11 @@ A single-screen 2D HTML5 Canvas & JavaScript puzzle game set inside glowing foss
 - **Phase 3**: Winding thread around radial bobbin pegs (drag & circular sweep or click/`Space`) with accumulating peg coils and `Z` unwind.
 - **Phase 4**: Per-spool limited thread reserves that drain in real time as you wind.
 - **Phase 5**: Clear mouse and keyboard controls (`WASD`/Arrows, `Tab`, `1`–`5`, `Space`, `Z`, `R`, `H`) with contextual on-screen hints and a **How to Play** guide.
-- **Phase 6**: **Level 1 Calm Tutorial** featuring **one central amber-resin bobbin and two pegs** (`Left Peg` ↔ `Central Bobbin` ↔ `Right Peg`) with step-by-step guided hints and smooth progression into **Level 2**.
+- **Phase 6**: **Level 1 Calm Tutorial** featuring **one central amber-resin bobbin and two pegs** (`Left Peg` ↔ `Central Bobbin` ↔ `Right Peg`).
+- **Phase 7**: **Interactive Spool-Budget Teaching** in Level 1 — a live **Tutorial Coach** banner explains step-by-step how to complete the simple seam pattern before the `30`-unit spools run out, paired with live `-20` thread cost previews on the active spool bar.
 
 ## Levels
-1. **Level 1 — Calm Tutorial**: 1 central bobbin + 2 flanking pegs, 2 calm seams, no obsidian hazards, generous spool thread, and step-by-step tutorial prompts.
+1. **Level 1 — Calm Tutorial**: 1 central bobbin + 2 flanking pegs (`30` thread per spool), 2 calm seams (`20` thread each), live Tutorial Coach lessons, and spool-budget preview before advancing to Level 2.
 2. **Level 2 — Coupled Caverns**: 5-bobbin, 8-seam Eulerian puzzle with obsidian outcrops, interlocking coupled gears, and tight per-spool thread reserves.
 
 ## Controls

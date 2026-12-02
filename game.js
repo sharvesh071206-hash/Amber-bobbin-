@@ -70,9 +70,9 @@
       deadEndHint:
         "Dead end reached! Hint: start on Left Peg [1] or Right Peg [3] to wind through the Central Bobbin.",
       nodes: [
-        { id: 0, kind: "peg", label: "Left Peg", short: "L-Peg", x: 215, y: 318, spoolMax: 40 },
-        { id: 1, kind: "bobbin", label: "Central Bobbin", short: "Bobbin", x: 380, y: 318, spoolMax: 60 },
-        { id: 2, kind: "peg", label: "Right Peg", short: "R-Peg", x: 545, y: 318, spoolMax: 40 },
+        { id: 0, kind: "peg", label: "Left Peg", short: "L-Peg", x: 215, y: 318, spoolMax: 30 },
+        { id: 1, kind: "bobbin", label: "Central Bobbin", short: "Bobbin", x: 380, y: 318, spoolMax: 30 },
+        { id: 2, kind: "peg", label: "Right Peg", short: "R-Peg", x: 545, y: 318, spoolMax: 30 },
       ],
       seams: [
         [0, 1],
@@ -168,6 +168,7 @@
       hitFlash: 0,
     },
     tabCycleIndex: 0,
+    hadTutorialMistake: false,
     particles: [],
     ambientMotes: [],
     flashMessage: "",
@@ -324,6 +325,7 @@
     state.gearMomentum = 0;
     state.isDragging = false;
     state.tabCycleIndex = 0;
+    state.hadTutorialMistake = false;
     state.wisp.x = RING_CENTER.x;
     state.wisp.y = lvl.isTutorial ? 404 : 348;
     state.wisp.vx = 0;
@@ -419,6 +421,9 @@
 
   function spendInvalidThread(fromId, reasonText) {
     const fromNode = getNodes()[fromId];
+    if (getLevel().isTutorial) {
+      state.hadTutorialMistake = true;
+    }
     state.spoolThreads[fromId] = Math.max(
       0,
       state.spoolThreads[fromId] - MISTAKE_THREAD_COST
@@ -518,6 +523,7 @@
     state.bobbinSpins[nodeId] = 8.0 * windDir;
     state.gearMomentum = 1.0;
     state.tabCycleIndex = 0;
+    state.hadTutorialMistake = false;
 
     if (!skipAnim) {
       state.windAnims.push({ nodeId, progress: 0, dir: windDir });
@@ -1691,7 +1697,9 @@
           drawHintPill(
             0,
             -38,
-            node.kind === "bobbin" ? "WIND BOBBIN" : "FINISH HERE",
+            node.kind === "bobbin"
+              ? `WIND BOBBIN (-${SEAM_THREAD_COST})`
+              : `FINISH HERE (-${SEAM_THREAD_COST})`,
             "rgba(22, 38, 20, 0.94)",
             "rgba(165, 240, 145, 0.85)",
             "#d9ffd0"
@@ -1700,7 +1708,7 @@
           drawHintPill(
             0,
             -38,
-            "Click or Drag Pegs",
+            `Click or Drag (-${SEAM_THREAD_COST} thread)`,
             "rgba(22, 38, 20, 0.94)",
             "rgba(165, 240, 145, 0.85)",
             "#d9ffd0"
@@ -1907,6 +1915,14 @@
       ctx.fillStyle = isLow ? "#ff7954" : isActive ? "#ffe084" : "#eba034";
       ctx.fillRect(barX, rowY - 5, barW * ratio, 8);
 
+      // Highlight the upcoming 20-thread seam cost on the active spool bar
+      if (isActive && state.mode === "playing" && state.hookedBobbin === null && thr >= SEAM_THREAD_COST) {
+        const previewRatio = SEAM_THREAD_COST / node.spoolMax;
+        const remainRatio = (thr - SEAM_THREAD_COST) / node.spoolMax;
+        ctx.fillStyle = `rgba(255, 115, 72, ${0.45 + 0.3 * Math.sin(state.time * 5)})`;
+        ctx.fillRect(barX + barW * remainRatio, rowY - 5, barW * previewRatio, 8);
+      }
+
       ctx.textAlign = "right";
       ctx.font = "600 11px Segoe UI, sans-serif";
       ctx.fillStyle = isLow ? "#ff8b6b" : "#ffd37a";
@@ -1916,11 +1932,17 @@
     }
 
     if (lvl.isTutorial) {
+      const step1 = state.activeNodeId !== null || state.mode === "won";
+      const step2 = state.litSeams.size >= 1;
+      const step3 = state.litSeams.size >= seams.length;
       ctx.textAlign = "left";
-      ctx.font = "400 11px Segoe UI, sans-serif";
-      ctx.fillStyle = "#c9965b";
-      ctx.fillText("No hazards in Level 1 tutorial.", MECHANISM_PANEL.x + 16, rowY + 8);
-      ctx.fillText("Learn winding before Level 2!", MECHANISM_PANEL.x + 16, rowY + 26);
+      ctx.font = "600 10.5px Segoe UI, sans-serif";
+      ctx.fillStyle = step1 ? "#bfe89c" : "#ffd37a";
+      ctx.fillText(`${step1 ? "[x]" : "[ ]"} 1. Anchor peg (30 thr)`, MECHANISM_PANEL.x + 16, rowY + 6);
+      ctx.fillStyle = step2 ? "#bfe89c" : "#e6cfa9";
+      ctx.fillText(`${step2 ? "[x]" : "[ ]"} 2. Wind bobbin (-20)`, MECHANISM_PANEL.x + 16, rowY + 23);
+      ctx.fillStyle = step3 ? "#bfe89c" : "#e6cfa9";
+      ctx.fillText(`${step3 ? "[x]" : "[ ]"} 3. Finish before 0`, MECHANISM_PANEL.x + 16, rowY + 40);
     }
 
     const tipY = MECHANISM_PANEL.y + MECHANISM_PANEL.h - 46;
@@ -2250,6 +2272,59 @@
     ctx.restore();
   }
 
+  function drawTutorialCoach() {
+    if (!getLevel().isTutorial) return;
+
+    const card = { x: 118, y: 76, w: 482, h: 64 };
+    let title = "";
+    let body = "";
+    let border = "rgba(255, 200, 105, 0.55)";
+
+    if (state.mode === "won") {
+      title = "LESSON COMPLETE · SPOOL BUDGET MASTERED";
+      body = `Completed the 2-seam pattern with ${getTotalThread()} total thread left!`;
+      border = "#a6eb8a";
+    } else if (state.mode === "lost") {
+      title = "LESSON · SPOOL RAN OUT OF THREAD";
+      body = "Seams cost 20 thread and wrong links waste 10. Press R to retry!";
+      border = "#ff7954";
+    } else if (state.hadTutorialMistake) {
+      title = "CAREFUL · WRONG LINK WASTED 10 THREAD";
+      body = "Follow a glowing NEXT ring so your spool finishes before reaching 0!";
+      border = "#ff9955";
+    } else if (state.activeNodeId === null) {
+      title = "LESSON 1/3 · ANCHOR BEFORE WINDING";
+      body = "Click Left Peg [1] or Right Peg [3]. Each seam costs 20 of your 30 thread!";
+    } else if (state.litSeams.size === 0) {
+      title = "LESSON 2/3 · WIND ONTO CENTRAL BOBBIN";
+      body = "Click or circle-drag Central Bobbin [2] to wind seam 1/2 (-20 thread).";
+    } else {
+      const thr = getEffectiveSpoolThread(state.activeNodeId);
+      title = "LESSON 3/3 · FINISH BEFORE SPOOL RUNS OUT";
+      body = `Central Bobbin has ${thr} thread left (20 needed). Wind to the final peg!`;
+      border = "#bfe89c";
+    }
+
+    ctx.save();
+    ctx.fillStyle = "rgba(20, 11, 5, 0.9)";
+    ctx.strokeStyle = border;
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.roundRect(card.x, card.y, card.w, card.h, 11);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.textAlign = "center";
+    ctx.font = "700 11px Segoe UI, sans-serif";
+    ctx.fillStyle = border === "#ff7954" ? "#ff987a" : "#ffd37a";
+    ctx.fillText(title, card.x + card.w / 2, card.y + 23);
+
+    ctx.font = "400 12px Segoe UI, sans-serif";
+    ctx.fillStyle = "#f2dfc3";
+    ctx.fillText(body, card.x + card.w / 2, card.y + 44);
+    ctx.restore();
+  }
+
   function render() {
     ctx.clearRect(0, 0, WIDTH, HEIGHT);
     drawBackground();
@@ -2259,6 +2334,7 @@
     drawNodes();
     drawWisp();
     drawParticles();
+    drawTutorialCoach();
     drawSidePanels();
     drawBottomHintBar();
     drawHUD();
