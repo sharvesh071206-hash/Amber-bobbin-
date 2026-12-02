@@ -16,6 +16,9 @@
   const PEG_HOOK_RADIUS = 46;
   const WIND_TARGET_ANGLE = Math.PI; // 180-deg sweep around bobbin pegs locks the seam
 
+  const SEAM_THREAD_COST = 20;
+  const MISTAKE_THREAD_COST = 10;
+
   const OVERLAY_CARD = { w: 540, h: 215, offsetY: 12 };
   const OVERLAY_BTN = {
     x: WIDTH / 2 - 90,
@@ -24,18 +27,20 @@
     h: 42,
   };
 
-  // Side panels for Target Seam Pattern and Spool & Gear status (single-screen layout)
-  const PATTERN_PANEL = { x: 716, y: 82, w: 226, h: 222 };
-  const MECHANISM_PANEL = { x: 716, y: 318, w: 226, h: 204 };
+  // Side panels for Target Seam Pattern and Per-Spool Thread Reserves
+  const PATTERN_PANEL = { x: 716, y: 74, w: 226, h: 212 };
+  const MECHANISM_PANEL = { x: 716, y: 298, w: 226, h: 274 };
 
-  // Target 8-seam Eulerian bobbin ring (start at SW Base or SE Base to wind all 8 in one stroke)
+  // Target 8-seam Eulerian bobbin ring with per-spool limited thread capacity
   const NODE_DEFINITIONS = [
-    { id: 0, label: "Apex Bobbin", short: "Apex", x: 380, y: 148 },
-    { id: 1, label: "West Bobbin", short: "West", x: 185, y: 268 },
-    { id: 2, label: "East Bobbin", short: "East", x: 575, y: 268 },
-    { id: 3, label: "SW Base", short: "SW", x: 230, y: 468 },
-    { id: 4, label: "SE Base", short: "SE", x: 530, y: 468 },
+    { id: 0, label: "Apex Bobbin", short: "Apex", x: 380, y: 148, spoolMax: 30 },
+    { id: 1, label: "West Bobbin", short: "West", x: 185, y: 268, spoolMax: 50 },
+    { id: 2, label: "East Bobbin", short: "East", x: 575, y: 268, spoolMax: 50 },
+    { id: 3, label: "SW Base", short: "SW", x: 230, y: 468, spoolMax: 50 },
+    { id: 4, label: "SE Base", short: "SE", x: 530, y: 468, spoolMax: 50 },
   ];
+
+  const TOTAL_THREAD_MAX = NODE_DEFINITIONS.reduce((sum, n) => sum + n.spoolMax, 0);
 
   const TARGET_SEAMS = [
     [0, 1],
@@ -71,7 +76,7 @@
     { x: 248, y: 92, scale: 0.72, tilt: 0.14, hasFossil: false },
     { x: 512, y: 92, scale: 0.72, tilt: -0.14, hasFossil: true },
     { x: 660, y: 308, scale: 0.85, tilt: 0.24, hasFossil: true },
-    { x: 898, y: 556, scale: 0.88, tilt: -0.22, hasFossil: false },
+    { x: 665, y: 552, scale: 0.82, tilt: -0.22, hasFossil: false },
   ];
 
   const keysPressed = new Set();
@@ -80,14 +85,13 @@
     mode: "playing", // "playing" | "won" | "lost"
     loseReason: "",
     time: 0,
-    movesLeft: 10,
-    maxMoves: 10,
     activeNodeId: null,
     hoveredNodeId: null,
     litSeams: new Set(),
     seamPulse: new Map(),
     woundSeamsOrder: [],
     visitedOrder: [],
+    spoolThreads: NODE_DEFINITIONS.map((n) => n.spoolMax),
     pegWraps: NODE_DEFINITIONS.map(() => 0),
     bobbinAngles: NODE_DEFINITIONS.map(() => 0),
     bobbinSpins: NODE_DEFINITIONS.map(() => 0),
@@ -121,6 +125,31 @@
     while (d > Math.PI) d -= Math.PI * 2;
     while (d < -Math.PI) d += Math.PI * 2;
     return d;
+  }
+
+  function getPendingWindDrain() {
+    if (state.hookedBobbin === null || state.activeNodeId === null) return 0;
+    const pct = Math.min(
+      1,
+      Math.abs(state.hookedBobbin.sweptAngle) / WIND_TARGET_ANGLE
+    );
+    return Math.round(SEAM_THREAD_COST * pct);
+  }
+
+  function getEffectiveSpoolThread(nodeId) {
+    const base = state.spoolThreads[nodeId];
+    if (state.activeNodeId === nodeId && state.hookedBobbin !== null) {
+      return Math.max(0, base - getPendingWindDrain());
+    }
+    return base;
+  }
+
+  function getTotalThread() {
+    let total = 0;
+    for (let i = 0; i < NODE_DEFINITIONS.length; i++) {
+      total += getEffectiveSpoolThread(i);
+    }
+    return total;
   }
 
   function createAmbientMotes() {
@@ -167,13 +196,13 @@
   function resetGame() {
     state.mode = "playing";
     state.loseReason = "";
-    state.movesLeft = state.maxMoves;
     state.activeNodeId = null;
     state.hoveredNodeId = null;
     state.litSeams = new Set();
     state.seamPulse = new Map();
     state.woundSeamsOrder = [];
     state.visitedOrder = [];
+    state.spoolThreads = NODE_DEFINITIONS.map((n) => n.spoolMax);
     state.pegWraps = NODE_DEFINITIONS.map(() => 0);
     state.bobbinAngles = NODE_DEFINITIONS.map(() => 0);
     state.bobbinSpins = NODE_DEFINITIONS.map(() => 0);
@@ -191,7 +220,7 @@
     state.flashMessage = "";
     state.flashTimer = 0;
     setStatus(
-      "Click a bobbin peg to anchor thread, then drag around pegs (or click/Space) to trace the target pattern!"
+      "Choose a bobbin spool to anchor thread. Each spool has limited thread that drains as you wind!"
     );
   }
 
@@ -235,6 +264,18 @@
     return null;
   }
 
+  function spendInvalidThread(fromId, reasonText) {
+    const fromNode = NODE_DEFINITIONS[fromId];
+    state.spoolThreads[fromId] = Math.max(
+      0,
+      state.spoolThreads[fromId] - MISTAKE_THREAD_COST
+    );
+    setStatus(`${reasonText} (-${MISTAKE_THREAD_COST} ${fromNode.short} thread)`, true);
+    if (state.spoolThreads[fromId] <= 0) {
+      triggerLose(`${fromNode.label} spool emptied before completing the seam pattern.`);
+    }
+  }
+
   function selectOrLinkNode(nodeId, windDir = 1, skipAnim = false) {
     if (state.mode !== "playing" || nodeId === null) return false;
 
@@ -250,7 +291,7 @@
       state.windAnims.push({ nodeId, progress: 0, dir: windDir });
       spawnBurst(targetNode.x, targetNode.y, "#ffd37a", 14);
       setStatus(
-        `Anchored on ${targetNode.label} pegs. Drag around another bobbin's pegs to wind!`
+        `Anchored on ${targetNode.label} (${state.spoolThreads[nodeId]}/${targetNode.spoolMax} thread). Wind to an adjacent peg!`
       );
       return true;
     }
@@ -276,34 +317,42 @@
     }
 
     if (!isTargetSeam(fromId, nodeId)) {
-      state.movesLeft = Math.max(0, state.movesLeft - 1);
       spawnBurst(targetNode.x, targetNode.y, "#ff7847", 14);
-      setStatus(
-        `No seam in target pattern between ${fromNode.short} and ${targetNode.short}. (-1 Thread)`,
-        true
+      spendInvalidThread(
+        fromId,
+        `No seam in target pattern between ${fromNode.short} and ${targetNode.short}.`
       );
-      if (state.movesLeft <= 0) {
-        triggerLose("Thread spool emptied before completing the seam pattern.");
-      }
       return false;
     }
 
     const key = edgeKey(fromId, nodeId);
     if (state.litSeams.has(key)) {
-      state.movesLeft = Math.max(0, state.movesLeft - 1);
       spawnBurst(targetNode.x, targetNode.y, "#ffaa44", 12);
-      setStatus("That seam is already wound around those pegs! (-1 Thread)", true);
-      if (state.movesLeft <= 0) {
-        triggerLose("Thread spool emptied before completing the seam pattern.");
-      }
+      spendInvalidThread(fromId, "That seam is already wound around those pegs!");
       return false;
     }
 
-    // Valid thread wind around bobbin pegs!
+    // Check active spool has enough thread for this seam wind
+    if (state.spoolThreads[fromId] < SEAM_THREAD_COST) {
+      state.spoolThreads[fromId] = 0;
+      spawnBurst(fromNode.x, fromNode.y, "#ff5e3a", 16);
+      triggerLose(
+        `${fromNode.label} spool ran out of thread (${SEAM_THREAD_COST} needed).`
+      );
+      return false;
+    }
+
+    // Valid thread wind: consume limited thread from source spool
+    state.spoolThreads[fromId] -= SEAM_THREAD_COST;
     state.litSeams.add(key);
     state.seamPulse.set(key, 1.0);
-    state.woundSeamsOrder.push({ fromId, toId: nodeId, key, dir: windDir });
-    state.movesLeft = Math.max(0, state.movesLeft - 1);
+    state.woundSeamsOrder.push({
+      fromId,
+      toId: nodeId,
+      key,
+      dir: windDir,
+      cost: SEAM_THREAD_COST,
+    });
     state.activeNodeId = nodeId;
     state.visitedOrder.push(nodeId);
     state.pegWraps[nodeId] += 1;
@@ -326,11 +375,6 @@
       return true;
     }
 
-    if (state.movesLeft <= 0) {
-      triggerLose("Thread spool emptied before completing all seams.");
-      return true;
-    }
-
     const remainingFromHere = getRemainingSeamsFrom(state.activeNodeId);
     if (remainingFromHere.length === 0) {
       triggerLose(
@@ -339,8 +383,15 @@
       return true;
     }
 
+    if (state.spoolThreads[nodeId] < SEAM_THREAD_COST) {
+      triggerLose(
+        `${targetNode.label} spool has only ${state.spoolThreads[nodeId]} thread left—too short for the next seam!`
+      );
+      return true;
+    }
+
     setStatus(
-      `Wound around ${targetNode.label} pegs (${state.litSeams.size}/${TARGET_SEAMS.length}). Continue winding!`
+      `Wound around ${targetNode.label} (${state.litSeams.size}/${TARGET_SEAMS.length}). ${targetNode.short} spool: ${state.spoolThreads[nodeId]}/${targetNode.spoolMax} thread.`
     );
     return true;
   }
@@ -358,7 +409,7 @@
         );
         state.activeNodeId = null;
         state.visitedOrder = [];
-        setStatus(`Unwound starting anchor from ${prev.label}. Choose any bobbin peg.`);
+        setStatus(`Unwound starting anchor from ${prev.label}. Choose any bobbin spool.`);
       }
       return;
     }
@@ -369,13 +420,16 @@
     state.visitedOrder.pop();
     state.pegWraps[last.toId] = Math.max(0, state.pegWraps[last.toId] - 1);
     state.activeNodeId = last.fromId;
-    state.movesLeft = Math.min(state.maxMoves, state.movesLeft + 1);
+    const backNode = NODE_DEFINITIONS[last.fromId];
+    state.spoolThreads[last.fromId] = Math.min(
+      backNode.spoolMax,
+      state.spoolThreads[last.fromId] + last.cost
+    );
     state.bobbinSpins[last.toId] = -5.5 * last.dir;
     state.gearMomentum = 0.5;
-    const backNode = NODE_DEFINITIONS[last.fromId];
     spawnBurst(backNode.x, backNode.y, "#ffca7a", 10);
     setStatus(
-      `Unwound seam back to ${backNode.label} (${state.litSeams.size}/${TARGET_SEAMS.length}).`
+      `Unwound seam back to ${backNode.label} (+${last.cost} thread restored: ${state.spoolThreads[last.fromId]}/${backNode.spoolMax}).`
     );
   }
 
@@ -491,6 +545,12 @@
         return;
       }
 
+      if (state.spoolThreads[state.activeNodeId] < SEAM_THREAD_COST) {
+        selectOrLinkNode(nearId);
+        state.isDragging = false;
+        return;
+      }
+
       const entryAngle = Math.atan2(pos.y - targetNode.y, pos.x - targetNode.x);
       state.hookedBobbin = {
         nodeId: nearId,
@@ -499,7 +559,7 @@
         sweptAngle: 0,
       };
       setStatus(
-        `Hooked ${targetNode.label} pegs — circle around the pegs to wind thread!`
+        `Hooked ${targetNode.label} pegs — circle around to wind (${SEAM_THREAD_COST} thread)!`
       );
     }
   });
@@ -571,18 +631,15 @@
       state.wisp.hitFlash = Math.max(0, state.wisp.hitFlash - dt);
     }
 
-    // Coupled gear rotation driven by ambient turn + winding momentum
     const gearSpeed = 0.38 + state.gearMomentum * 2.6;
     state.gearAngle += gearSpeed * dt;
     state.gearMomentum = Math.max(0, state.gearMomentum - dt * 0.75);
 
-    // Individual bobbin spin decay
     for (let i = 0; i < NODE_DEFINITIONS.length; i++) {
       state.bobbinAngles[i] += state.bobbinSpins[i] * dt;
       state.bobbinSpins[i] = Math.max(0, state.bobbinSpins[i] - dt * 4.2);
     }
 
-    // Peg-wind animations
     for (let i = state.windAnims.length - 1; i >= 0; i--) {
       state.windAnims[i].progress += dt * 4.2;
       if (state.windAnims[i].progress >= 1) {
@@ -590,14 +647,12 @@
       }
     }
 
-    // Thread vibration pulse decay
     for (const [k, v] of state.seamPulse.entries()) {
       const next = v - dt * 1.4;
       if (next <= 0) state.seamPulse.delete(k);
       else state.seamPulse.set(k, next);
     }
 
-    // Ambient cavern motes
     for (const m of state.ambientMotes) {
       m.x += m.vx * dt + Math.sin(state.time * 1.4 + m.phase) * 6 * dt;
       m.y += m.vy * dt;
@@ -609,7 +664,6 @@
       if (m.x > WIDTH) m.x = 0;
     }
 
-    // Burst particles
     for (let i = state.particles.length - 1; i >= 0; i--) {
       const p = state.particles[i];
       p.x += p.vx * dt;
@@ -622,7 +676,6 @@
       }
     }
 
-    // Keyboard wisp movement + obstacle collision
     if (state.mode === "playing") {
       let mx = 0;
       let my = 0;
@@ -687,7 +740,6 @@
     ctx.closePath();
     ctx.fill();
 
-    // Glowing resin veins
     ctx.save();
     const pulse = 0.24 + 0.12 * Math.sin(state.time * 2.1);
     ctx.strokeStyle = `rgba(255, 166, 54, ${pulse})`;
@@ -982,7 +1034,6 @@
       }
     }
 
-    // Active thread being traced or wound around a bobbin's pegs
     if (state.mode === "playing" && state.activeNodeId !== null) {
       const from = NODE_DEFINITIONS[state.activeNodeId];
 
@@ -992,7 +1043,6 @@
         const entryX = target.x + Math.cos(hb.entryAngle) * PEG_RING_R;
         const entryY = target.y + Math.sin(hb.entryAngle) * PEG_RING_R;
 
-        // Taut thread from active bobbin to target peg entry
         ctx.save();
         ctx.shadowColor = "#ffaa33";
         ctx.shadowBlur = 10;
@@ -1003,7 +1053,6 @@
         ctx.lineTo(entryX, entryY);
         ctx.stroke();
 
-        // Live arc wrapping around the bobbin pegs
         const endAngle = hb.entryAngle + hb.sweptAngle;
         ctx.strokeStyle = "#fff4bd";
         ctx.lineWidth = 3.5;
@@ -1018,7 +1067,6 @@
         );
         ctx.stroke();
 
-        // Tail from peg arc to player pointer
         const arcEndX = target.x + Math.cos(endAngle) * PEG_RING_R;
         const arcEndY = target.y + Math.sin(endAngle) * PEG_RING_R;
         ctx.setLineDash([4, 4]);
@@ -1046,7 +1094,7 @@
     }
   }
 
-  // Amber-Resin Bobbins with Radial Winding Pegs
+  // Amber-Resin Bobbins with Radial Winding Pegs & Thinning Thread Coils
   function drawBobbins() {
     const wispNearId = findNodeAt(state.wisp.x, state.wisp.y, 36);
 
@@ -1054,15 +1102,17 @@
       const isActive = state.activeNodeId === node.id;
       const isHovered = state.hoveredNodeId === node.id || wispNearId === node.id;
       const isHooked = state.hookedBobbin && state.hookedBobbin.nodeId === node.id;
-      const remaining = getRemainingSeamsFrom(node.id).length;
+      const remainingSeams = getRemainingSeamsFrom(node.id).length;
       const wraps = state.pegWraps[node.id];
-      const allDoneHere = remaining === 0;
+      const spoolThread = getEffectiveSpoolThread(node.id);
+      const spoolRatio = spoolThread / node.spoolMax;
+      const isLow = spoolThread < SEAM_THREAD_COST;
+      const allDoneHere = remainingSeams === 0;
       const pulse = 1 + 0.06 * Math.sin(state.time * 3.2 + node.id);
 
       ctx.save();
       ctx.translate(node.x, node.y);
 
-      // Ambient amber glow
       const haloR = (isHooked ? 48 : isActive ? 40 : isHovered ? 35 : 30) * pulse;
       const halo = ctx.createRadialGradient(0, 0, 6, 0, 0, haloR);
       halo.addColorStop(
@@ -1081,7 +1131,6 @@
       ctx.arc(0, 0, haloR, 0, Math.PI * 2);
       ctx.fill();
 
-      // Hooked circular winding guide ring & percentage
       if (isHooked) {
         const pct = Math.min(
           1,
@@ -1105,7 +1154,6 @@
         ctx.fillText(`WIND ${Math.round(pct * 100)}%`, 0, -40);
       }
 
-      // Rotating bobbin spool + geared collar + 4 radial pegs
       ctx.save();
       ctx.rotate(state.bobbinAngles[node.id] + state.gearAngle * 0.25);
 
@@ -1132,29 +1180,44 @@
       ctx.lineWidth = 1.4;
       ctx.stroke();
 
-      // Translucent amber bobbin flange
+      // Dark wooden/resin spool base underneath thread reserve
       const flangeR = isActive ? 18 : 16;
-      const flangeGrad = ctx.createRadialGradient(-4, -4, 3, 0, 0, flangeR);
-      flangeGrad.addColorStop(0, isActive ? "#fff2bf" : "#ffc568");
-      flangeGrad.addColorStop(0.7, "#d97a16");
-      flangeGrad.addColorStop(1, "#703105");
-      ctx.fillStyle = flangeGrad;
+      ctx.fillStyle = "#3b1b08";
       ctx.beginPath();
       ctx.arc(0, 0, flangeR, 0, Math.PI * 2);
       ctx.fill();
-      ctx.strokeStyle = isActive ? "#fff8dc" : "#ffcf82";
-      ctx.lineWidth = isActive ? 2.2 : 1.4;
-      ctx.stroke();
 
-      // Wound golden thread loops hugging the pegs
-      for (let w = 0; w < Math.min(4, wraps); w++) {
-        const rr = 8 + w * 2.5;
-        ctx.strokeStyle = w === 0 ? "#fff5c2" : "#ffbe48";
-        ctx.lineWidth = 1.6;
+      // Remaining thread coil radius shrinks proportionally as spool drains!
+      if (spoolRatio > 0) {
+        const coilR = 5.5 + (flangeR - 6) * spoolRatio;
+        const coilGrad = ctx.createRadialGradient(-3, -3, 2, 0, 0, coilR);
+        coilGrad.addColorStop(0, isActive ? "#fff5c8" : "#ffd47a");
+        coilGrad.addColorStop(0.75, "#e0871d");
+        coilGrad.addColorStop(1, "#8c4208");
+        ctx.fillStyle = coilGrad;
         ctx.beginPath();
-        ctx.arc(0, 0, rr, 0, Math.PI * 2);
-        ctx.stroke();
+        ctx.arc(0, 0, coilR, 0, Math.PI * 2);
+        ctx.fill();
+
+        const visibleCoils = Math.max(1, Math.ceil(spoolRatio * 4));
+        for (let c = 0; c < visibleCoils; c++) {
+          const rr = 6.5 + c * 2.3;
+          if (rr <= coilR) {
+            ctx.strokeStyle = c === visibleCoils - 1 ? "#fff4bd" : "rgba(255, 198, 86, 0.85)";
+            ctx.lineWidth = 1.2;
+            ctx.beginPath();
+            ctx.arc(0, 0, rr, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+        }
       }
+
+      // Spool flange rim outline
+      ctx.strokeStyle = isLow && !allDoneHere ? "#ff7954" : isActive ? "#fff8dc" : "#ffcf82";
+      ctx.lineWidth = isActive ? 2.2 : 1.4;
+      ctx.beginPath();
+      ctx.arc(0, 0, flangeR, 0, Math.PI * 2);
+      ctx.stroke();
 
       // 4 Radial Brass-Amber Bobbin Pegs
       for (let p = 0; p < PEG_COUNT; p++) {
@@ -1162,13 +1225,11 @@
         const px = Math.cos(pa) * PEG_RING_R;
         const py = Math.sin(pa) * PEG_RING_R;
 
-        // Peg shadow
         ctx.fillStyle = "rgba(20, 8, 2, 0.7)";
         ctx.beginPath();
         ctx.arc(px + 1.5, py + 1.5, 4.2, 0, Math.PI * 2);
         ctx.fill();
 
-        // Peg post
         ctx.fillStyle = wraps > 0 || isHooked ? "#ffe28a" : "#d98d36";
         ctx.strokeStyle = "#5c2706";
         ctx.lineWidth = 1.2;
@@ -1177,14 +1238,12 @@
         ctx.fill();
         ctx.stroke();
 
-        // Peg top highlight
         ctx.fillStyle = "#fff8dc";
         ctx.beginPath();
         ctx.arc(px - 0.8, py - 0.8, 1.3, 0, Math.PI * 2);
         ctx.fill();
       }
 
-      // Central anchor peg axle
       ctx.fillStyle = "#fff5cc";
       ctx.strokeStyle = "#8a4208";
       ctx.lineWidth = 1.5;
@@ -1195,7 +1254,6 @@
 
       ctx.restore();
 
-      // Animated peg-wrap swirl when click/Space-wound
       for (const anim of state.windAnims) {
         if (anim.nodeId !== node.id) continue;
         const sweep = anim.progress * Math.PI * 1.6 * anim.dir;
@@ -1208,11 +1266,22 @@
         ctx.restore();
       }
 
-      // Bobbin label underneath
+      // Bobbin label & per-spool thread bar underneath
       ctx.font = "600 12px Segoe UI, sans-serif";
       ctx.textAlign = "center";
-      ctx.fillStyle = isActive ? "#fff1ba" : "rgba(248, 232, 205, 0.88)";
-      ctx.fillText(node.label, 0, 42);
+      ctx.fillStyle = isActive ? "#fff1ba" : "rgba(248, 232, 205, 0.9)";
+      ctx.fillText(node.label, 0, 41);
+
+      const barW = 54;
+      const barH = 5;
+      ctx.fillStyle = "rgba(0, 0, 0, 0.55)";
+      ctx.fillRect(-barW / 2, 47, barW, barH);
+      ctx.fillStyle = isLow ? "#ff7954" : "#ffbe48";
+      ctx.fillRect(-barW / 2, 47, barW * spoolRatio, barH);
+
+      ctx.font = "600 10px Segoe UI, sans-serif";
+      ctx.fillStyle = isLow ? "#ff987a" : "#e3c08d";
+      ctx.fillText(`${spoolThread}/${node.spoolMax}`, 0, 62);
 
       ctx.restore();
     }
@@ -1271,13 +1340,13 @@
     ctx.letterSpacing = "0.06em";
     ctx.fillStyle = "#ffd37a";
     ctx.textAlign = "left";
-    ctx.fillText(title, panel.x + 14, panel.y + 24);
+    ctx.fillText(title, panel.x + 14, panel.y + 23);
 
     ctx.strokeStyle = "rgba(255, 179, 71, 0.2)";
     ctx.lineWidth = 1;
     ctx.beginPath();
-    ctx.moveTo(panel.x + 12, panel.y + 34);
-    ctx.lineTo(panel.x + panel.w - 12, panel.y + 34);
+    ctx.moveTo(panel.x + 12, panel.y + 32);
+    ctx.lineTo(panel.x + panel.w - 12, panel.y + 32);
     ctx.stroke();
   }
 
@@ -1293,9 +1362,9 @@
     const maxY = 468;
     const mapBox = {
       x: PATTERN_PANEL.x + 34,
-      y: PATTERN_PANEL.y + 52,
+      y: PATTERN_PANEL.y + 48,
       w: PATTERN_PANEL.w - 68,
-      h: 128,
+      h: 122,
     };
 
     const mapNode = (node) => ({
@@ -1340,72 +1409,68 @@
     ctx.fillStyle = "#d9b482";
     ctx.textAlign = "center";
     ctx.fillText(
-      `Wind all ${TARGET_SEAMS.length} seams around pegs`,
+      `Wind all ${TARGET_SEAMS.length} seams (${SEAM_THREAD_COST} thread each)`,
       PATTERN_PANEL.x + PATTERN_PANEL.w / 2,
-      PATTERN_PANEL.y + PATTERN_PANEL.h - 14
+      PATTERN_PANEL.y + PATTERN_PANEL.h - 12
     );
 
-    // 2. Spool & Gears Mechanism Status Card
-    drawPanelFrame(MECHANISM_PANEL, "SPOOL & GEARS");
+    // 2. Per-Spool Thread Reserves & Gears Card
+    drawPanelFrame(MECHANISM_PANEL, "SPOOL RESERVES");
 
-    const spoolX = MECHANISM_PANEL.x + 48;
-    const spoolY = MECHANISM_PANEL.y + 82;
-    const threadRatio = state.movesLeft / state.maxMoves;
+    let rowY = MECHANISM_PANEL.y + 54;
+    const rowStep = 33;
+    const barX = MECHANISM_PANEL.x + 68;
+    const barW = 92;
 
-    ctx.fillStyle = "#7a3b0e";
-    ctx.strokeStyle = "#e89d42";
-    ctx.lineWidth = 1.4;
-    ctx.fillRect(spoolX - 24, spoolY - 26, 48, 8);
-    ctx.strokeRect(spoolX - 24, spoolY - 26, 48, 8);
-    ctx.fillRect(spoolX - 24, spoolY + 18, 48, 8);
-    ctx.strokeRect(spoolX - 24, spoolY + 18, 48, 8);
+    for (const node of NODE_DEFINITIONS) {
+      const thr = getEffectiveSpoolThread(node.id);
+      const ratio = thr / node.spoolMax;
+      const isActive = state.activeNodeId === node.id;
+      const isLow = thr < SEAM_THREAD_COST;
 
-    ctx.fillStyle = "#2b1609";
-    ctx.fillRect(spoolX - 10, spoolY - 18, 20, 36);
+      if (isActive) {
+        ctx.fillStyle = "rgba(255, 185, 72, 0.14)";
+        ctx.beginPath();
+        ctx.roundRect(MECHANISM_PANEL.x + 10, rowY - 14, MECHANISM_PANEL.w - 20, 26, 6);
+        ctx.fill();
+      }
 
-    const coilHalfW = 10 + Math.round(11 * threadRatio);
-    const coilGrad = ctx.createLinearGradient(
-      spoolX - coilHalfW,
-      0,
-      spoolX + coilHalfW,
-      0
-    );
-    coilGrad.addColorStop(0, "#b86812");
-    coilGrad.addColorStop(0.5, "#ffe084");
-    coilGrad.addColorStop(1, "#b86812");
-    ctx.fillStyle = coilGrad;
-    ctx.fillRect(spoolX - coilHalfW, spoolY - 17, coilHalfW * 2, 34);
+      ctx.textAlign = "left";
+      ctx.font = isActive ? "700 11px Segoe UI, sans-serif" : "600 11px Segoe UI, sans-serif";
+      ctx.fillStyle = isActive ? "#fff1ba" : "#e6cfa9";
+      ctx.fillText(node.short, MECHANISM_PANEL.x + 18, rowY + 3);
 
-    ctx.textAlign = "left";
-    ctx.font = "700 13px Segoe UI, sans-serif";
-    ctx.fillStyle = state.movesLeft <= 2 ? "#ff7954" : "#f8ebd7";
-    ctx.fillText(
-      `Thread: ${state.movesLeft} / ${state.maxMoves}`,
-      MECHANISM_PANEL.x + 92,
-      spoolY - 4
-    );
-    ctx.font = "400 11px Segoe UI, sans-serif";
-    ctx.fillStyle = "#c9965b";
-    ctx.fillText("1 spool unit per wind", MECHANISM_PANEL.x + 92, spoolY + 14);
+      // Spool reserve bar
+      ctx.fillStyle = "rgba(255, 255, 255, 0.1)";
+      ctx.fillRect(barX, rowY - 5, barW, 8);
+      ctx.fillStyle = isLow ? "#ff7954" : isActive ? "#ffe084" : "#eba034";
+      ctx.fillRect(barX, rowY - 5, barW * ratio, 8);
 
-    const gearStatusY = MECHANISM_PANEL.y + 138;
+      ctx.textAlign = "right";
+      ctx.font = "600 11px Segoe UI, sans-serif";
+      ctx.fillStyle = isLow ? "#ff8b6b" : "#ffd37a";
+      ctx.fillText(`${thr}/${node.spoolMax}`, MECHANISM_PANEL.x + MECHANISM_PANEL.w - 16, rowY + 3);
+
+      rowY += rowStep;
+    }
+
+    const gearStatusY = MECHANISM_PANEL.y + MECHANISM_PANEL.h - 36;
     const spinningFast = state.gearMomentum > 0.12;
-    ctx.font = "600 12px Segoe UI, sans-serif";
+    ctx.textAlign = "left";
+    ctx.font = "600 11px Segoe UI, sans-serif";
     ctx.fillStyle = spinningFast ? "#ffe08a" : "#d9b482";
     ctx.fillText(
-      `Coupled Gears: ${spinningFast ? "TRANSFERRING" : "IDLE MESH"}`,
+      `Gears: ${spinningFast ? "TRANSFERRING" : "IDLE MESH"}`,
       MECHANISM_PANEL.x + 16,
       gearStatusY
     );
-
-    const activeLabel =
-      state.activeNodeId !== null
-        ? NODE_DEFINITIONS[state.activeNodeId].label
-        : "None (Click a bobbin peg)";
     ctx.font = "400 11px Segoe UI, sans-serif";
     ctx.fillStyle = "#c9965b";
-    ctx.fillText(`Peg Anchor: ${activeLabel}`, MECHANISM_PANEL.x + 16, gearStatusY + 22);
-    ctx.fillText("Undo last wind: Press Z", MECHANISM_PANEL.x + 16, gearStatusY + 42);
+    ctx.fillText(
+      "Z: Unwind & refund  ·  R: Restart",
+      MECHANISM_PANEL.x + 16,
+      gearStatusY + 18
+    );
 
     ctx.restore();
   }
@@ -1438,19 +1503,34 @@
     ctx.textAlign = "center";
     ctx.font = "600 15px Segoe UI, sans-serif";
     ctx.fillStyle = "#f8ebd7";
-    ctx.fillText("Amber Caverns — Bobbin Peg Winding", WIDTH / 2, 27);
+    ctx.fillText("Amber Caverns — Limited Spool Thread", WIDTH / 2, 27);
     ctx.font = "400 12px Segoe UI, sans-serif";
     ctx.fillStyle = "#c9965b";
     ctx.fillText(
-      "Wind thread around bobbin pegs to trace all 8 target seams",
+      "Wind thread around pegs before any active spool runs dry",
       WIDTH / 2,
       47
     );
 
+    const totalThread = getTotalThread();
     ctx.textAlign = "right";
-    ctx.font = "700 15px Segoe UI, sans-serif";
-    ctx.fillStyle = state.movesLeft <= 2 ? "#ff7954" : "#ffd37a";
-    ctx.fillText(`SPOOL THREAD: ${state.movesLeft} / ${state.maxMoves}`, WIDTH - 24, 37);
+    ctx.font = "700 14px Segoe UI, sans-serif";
+    ctx.fillStyle = totalThread <= 60 ? "#ff7954" : "#ffd37a";
+    ctx.fillText(`TOTAL THREAD: ${totalThread} / ${TOTAL_THREAD_MAX}`, WIDTH - 24, 28);
+
+    ctx.font = "400 12px Segoe UI, sans-serif";
+    ctx.fillStyle = "#d9b482";
+    if (state.activeNodeId !== null) {
+      const act = NODE_DEFINITIONS[state.activeNodeId];
+      const actThread = getEffectiveSpoolThread(act.id);
+      ctx.fillText(
+        `Active (${act.short}): ${actThread}/${act.spoolMax}`,
+        WIDTH - 24,
+        47
+      );
+    } else {
+      ctx.fillText("Select a spool to begin", WIDTH - 24, 47);
+    }
 
     if (state.flashTimer > 0 && state.mode === "playing") {
       ctx.textAlign = "center";
@@ -1486,7 +1566,7 @@
     ctx.font = "700 26px Segoe UI, sans-serif";
     ctx.fillStyle = state.mode === "won" ? "#ffd37a" : "#ff7e57";
     ctx.fillText(
-      state.mode === "won" ? "Seam Pattern Complete!" : "Thread Spool Exhausted",
+      state.mode === "won" ? "Seam Pattern Complete!" : "Spool Thread Depleted",
       WIDTH / 2,
       cy + 56
     );
@@ -1495,7 +1575,7 @@
     ctx.fillStyle = "#f2dfc3";
     const sub =
       state.mode === "won"
-        ? `Wound all ${TARGET_SEAMS.length} seams with ${state.movesLeft} thread left.`
+        ? `Wound all ${TARGET_SEAMS.length} seams with ${getTotalThread()} total thread left.`
         : state.loseReason;
     ctx.fillText(sub, WIDTH / 2, cy + 96);
 
