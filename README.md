@@ -13,9 +13,16 @@ A single-screen 2D HTML5 Canvas & JavaScript puzzle game set inside glowing foss
   - **Coupled Gears**: Interlocking bronze/amber cogwheels with synchronized gear-ratio rotation and momentum feedback.
   - **Target Seam Pattern**: Live on-screen blueprint panel alongside the cavern's etched seam guides.
 
+## Phase 3
+- **Bobbin Pegs & Thread Winding**:
+  - Each bobbin features 4 radial amber-brass **bobbin pegs** around its spool collar.
+  - Drag the thread to a neighboring bobbin's peg ring and sweep around its pegs to wind and lock the seam—or click/press `Space` on a target bobbin peg to trigger an animated peg wrap.
+  - Live curved peg-wrap coils accumulate around each visited bobbin, with an **Unwind (`Z` / `Backspace`)** action to undo the last seam.
+
 ## Controls
-- **Mouse**: Click or drag between glowing amber bobbins.
-- **Keyboard**: Move the luminous wisp with `WASD` or `Arrow` keys and press `Space` / `Enter` to anchor or wind thread onto a bobbin.
+- **Mouse**: Click a bobbin peg to anchor; drag around the next bobbin's pegs (or click it) to wind the seam.
+- **Keyboard**: Move the luminous wisp with `WASD` or `Arrow` keys and press `Space` / `Enter` to anchor or wind around a bobbin peg.
+- **Unwind**: Press `Z` or `Backspace` to unwind the last seam.
 - **Restart**: Press `R` or click **Restart**.
 
 ## Running Locally
