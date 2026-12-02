@@ -10,13 +10,13 @@
   <main class="game-shell">
     <header class="top-bar">
       <div class="title-group">
-        <span class="badge">PHASE 4</span>
+        <span class="badge">PHASE 5</span>
         <h1>Amber Caverns</h1>
       </div>
       <div class="controls-hint">
-        <span><strong>Mouse:</strong> Click or drag around bobbin pegs</span>
-        <span><strong>Keys:</strong> WASD / Arrows + Space · Unwind: Z</span>
-        <span><strong>Restart:</strong> R</span>
+        <span><strong>Mouse:</strong> Click / Drag around pegs</span>
+        <span><strong>Keys:</strong> WASD / Arrows + Space · Tab: Next · Z: Unwind</span>
+        <span><strong>Help:</strong> H · <strong>Restart:</strong> R</span>
       </div>
     </header>
 
@@ -25,8 +25,11 @@
     </section>
 
     <footer class="bottom-bar">
-      <p id="statusMessage">Each amber-resin spool holds limited thread—wind all 8 target seams before any active spool empties.</p>
-      <button id="restartBtn" type="button">Restart (R)</button>
+      <p id="statusMessage">Follow the on-screen hints to wind all 8 seams using mouse or keyboard controls (press H for How to Play).</p>
+      <div class="action-buttons">
+        <button id="helpBtn" type="button">How to Play (H)</button>
+        <button id="restartBtn" type="button">Restart (R)</button>
+      </div>
     </footer>
   </main>
 

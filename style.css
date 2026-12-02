@@ -113,10 +113,14 @@ canvas {
   color: #e6cfa9;
 }
 
+.action-buttons {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+#helpBtn,
 #restartBtn {
-  background: linear-gradient(135deg, #ffae42, #e07614);
-  color: #1b0e04;
-  border: none;
   border-radius: 8px;
   padding: 7px 14px;
   font-size: 0.84rem;
@@ -125,11 +129,25 @@ canvas {
   transition: transform 0.12s ease, filter 0.12s ease;
 }
 
+#helpBtn {
+  background: rgba(255, 185, 78, 0.14);
+  color: var(--amber-bright);
+  border: 1px solid rgba(255, 185, 78, 0.45);
+}
+
+#restartBtn {
+  background: linear-gradient(135deg, #ffae42, #e07614);
+  color: #1b0e04;
+  border: none;
+}
+
+#helpBtn:hover,
 #restartBtn:hover {
   filter: brightness(1.1);
   transform: translateY(-1px);
 }
 
+#helpBtn:active,
 #restartBtn:active {
   transform: translateY(0);
 }

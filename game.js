@@ -5,11 +5,13 @@
   const ctx = canvas.getContext("2d");
   const statusEl = document.getElementById("statusMessage");
   const restartBtn = document.getElementById("restartBtn");
+  const helpBtn = document.getElementById("helpBtn");
 
   const WIDTH = canvas.width;
   const HEIGHT = canvas.height;
   const HUD_HEIGHT = 64;
-  const RING_CENTER = { x: 380, y: 326 };
+  const HINT_BAR_HEIGHT = 32;
+  const RING_CENTER = { x: 380, y: 318 };
 
   const PEG_COUNT = 4;
   const PEG_RING_R = 20;
@@ -19,7 +21,7 @@
   const SEAM_THREAD_COST = 20;
   const MISTAKE_THREAD_COST = 10;
 
-  const OVERLAY_CARD = { w: 540, h: 215, offsetY: 12 };
+  const OVERLAY_CARD = { w: 540, h: 215, offsetY: 0 };
   const OVERLAY_BTN = {
     x: WIDTH / 2 - 90,
     y: HEIGHT / 2 - OVERLAY_CARD.h / 2 + OVERLAY_CARD.offsetY + 134,
@@ -27,17 +29,26 @@
     h: 42,
   };
 
+  const HELP_PILL_BTN = { x: 612, y: 76, w: 92, h: 26 };
+  const HELP_CARD = { w: 620, h: 360 };
+  const HELP_CLOSE_BTN = {
+    x: WIDTH / 2 - 86,
+    y: HEIGHT / 2 + HELP_CARD.h / 2 - 58,
+    w: 172,
+    h: 38,
+  };
+
   // Side panels for Target Seam Pattern and Per-Spool Thread Reserves
-  const PATTERN_PANEL = { x: 716, y: 74, w: 226, h: 212 };
-  const MECHANISM_PANEL = { x: 716, y: 298, w: 226, h: 274 };
+  const PATTERN_PANEL = { x: 716, y: 74, w: 226, h: 210 };
+  const MECHANISM_PANEL = { x: 716, y: 294, w: 226, h: 264 };
 
   // Target 8-seam Eulerian bobbin ring with per-spool limited thread capacity
   const NODE_DEFINITIONS = [
-    { id: 0, label: "Apex Bobbin", short: "Apex", x: 380, y: 148, spoolMax: 30 },
-    { id: 1, label: "West Bobbin", short: "West", x: 185, y: 268, spoolMax: 50 },
-    { id: 2, label: "East Bobbin", short: "East", x: 575, y: 268, spoolMax: 50 },
-    { id: 3, label: "SW Base", short: "SW", x: 230, y: 468, spoolMax: 50 },
-    { id: 4, label: "SE Base", short: "SE", x: 530, y: 468, spoolMax: 50 },
+    { id: 0, label: "Apex Bobbin", short: "Apex", x: 380, y: 142, spoolMax: 30 },
+    { id: 1, label: "West Bobbin", short: "West", x: 185, y: 260, spoolMax: 50 },
+    { id: 2, label: "East Bobbin", short: "East", x: 575, y: 260, spoolMax: 50 },
+    { id: 3, label: "SW Base", short: "SW", x: 230, y: 454, spoolMax: 50 },
+    { id: 4, label: "SE Base", short: "SE", x: 530, y: 454, spoolMax: 50 },
   ];
 
   const TOTAL_THREAD_MAX = NODE_DEFINITIONS.reduce((sum, n) => sum + n.spoolMax, 0);
@@ -55,34 +66,35 @@
 
   // Interlocking coupled gears mounted inside the puzzle ring
   const GEARS = [
-    { id: 0, x: 380, y: 332, r: 56, teeth: 14, ratio: 1, phase: 0 },
-    { id: 1, x: 298, y: 368, r: 33, teeth: 8, ratio: -14 / 8, phase: 0.22 },
-    { id: 2, x: 462, y: 368, r: 33, teeth: 8, ratio: -14 / 8, phase: 0.22 },
+    { id: 0, x: 380, y: 324, r: 56, teeth: 14, ratio: 1, phase: 0 },
+    { id: 1, x: 298, y: 360, r: 33, teeth: 8, ratio: -14 / 8, phase: 0.22 },
+    { id: 2, x: 462, y: 360, r: 33, teeth: 8, ratio: -14 / 8, phase: 0.22 },
   ];
 
-  // Obsidian outcrops kept clear of all 8 valid seams and side panels
+  // Obsidian outcrops kept clear of all 8 valid seams, hint bar, and side panels
   const OBSTACLES = [
-    { x: 82, y: 175, r: 30, seed: 4.1 },
-    { x: 78, y: 385, r: 38, seed: 1.2 },
-    { x: 380, y: 550, r: 28, seed: 3.3 },
-    { x: 652, y: 168, r: 28, seed: 5.4 },
-    { x: 655, y: 455, r: 34, seed: 2.7 },
+    { x: 82, y: 170, r: 30, seed: 4.1 },
+    { x: 78, y: 378, r: 36, seed: 1.2 },
+    { x: 380, y: 528, r: 22, seed: 3.3 },
+    { x: 652, y: 170, r: 28, seed: 5.4 },
+    { x: 655, y: 446, r: 32, seed: 2.7 },
   ];
 
   // Decorative background amber clusters with fossilized fern inclusions
   const AMBER_CLUSTERS = [
-    { x: 42, y: 272, scale: 0.95, tilt: -0.25, hasFossil: true },
-    { x: 58, y: 515, scale: 1.18, tilt: 0.2, hasFossil: false },
+    { x: 42, y: 266, scale: 0.92, tilt: -0.25, hasFossil: true },
+    { x: 58, y: 496, scale: 1.1, tilt: 0.2, hasFossil: false },
     { x: 248, y: 92, scale: 0.72, tilt: 0.14, hasFossil: false },
     { x: 512, y: 92, scale: 0.72, tilt: -0.14, hasFossil: true },
-    { x: 660, y: 308, scale: 0.85, tilt: 0.24, hasFossil: true },
-    { x: 665, y: 552, scale: 0.82, tilt: -0.22, hasFossil: false },
+    { x: 660, y: 304, scale: 0.85, tilt: 0.24, hasFossil: true },
+    { x: 665, y: 530, scale: 0.76, tilt: -0.22, hasFossil: false },
   ];
 
   const keysPressed = new Set();
 
   const state = {
     mode: "playing", // "playing" | "won" | "lost"
+    showHelp: false,
     loseReason: "",
     time: 0,
     activeNodeId: null,
@@ -103,13 +115,14 @@
     pointer: { x: RING_CENTER.x, y: RING_CENTER.y },
     wisp: {
       x: RING_CENTER.x,
-      y: 355,
+      y: 348,
       vx: 0,
       vy: 0,
       radius: 13,
       speed: 280,
       hitFlash: 0,
     },
+    tabCycleIndex: 0,
     particles: [],
     ambientMotes: [],
     flashMessage: "",
@@ -118,6 +131,15 @@
 
   function edgeKey(a, b) {
     return a < b ? `${a}-${b}` : `${b}-${a}`;
+  }
+
+  function pointInRect(px, py, rect) {
+    return (
+      px >= rect.x &&
+      px <= rect.x + rect.w &&
+      py >= rect.y &&
+      py <= rect.y + rect.h
+    );
   }
 
   function normalizeAngleDelta(delta) {
@@ -157,7 +179,7 @@
     for (let i = 0; i < 40; i++) {
       motes.push({
         x: Math.random() * WIDTH,
-        y: HUD_HEIGHT + Math.random() * (HEIGHT - HUD_HEIGHT),
+        y: HUD_HEIGHT + Math.random() * (HEIGHT - HUD_HEIGHT - HINT_BAR_HEIGHT),
         r: 1.2 + Math.random() * 2.5,
         vx: (Math.random() - 0.5) * 14,
         vy: -8 - Math.random() * 18,
@@ -210,8 +232,9 @@
     state.windAnims = [];
     state.gearMomentum = 0;
     state.isDragging = false;
+    state.tabCycleIndex = 0;
     state.wisp.x = RING_CENTER.x;
-    state.wisp.y = 355;
+    state.wisp.y = 348;
     state.wisp.vx = 0;
     state.wisp.vy = 0;
     state.wisp.hitFlash = 0;
@@ -220,8 +243,15 @@
     state.flashMessage = "";
     state.flashTimer = 0;
     setStatus(
-      "Choose a bobbin spool to anchor thread. Each spool has limited thread that drains as you wind!"
+      "Hint: Start at SW Base or SE Base — click/drag pegs or move wisp (WASD/Tab + Space). Press H for How to Play."
     );
+  }
+
+  function toggleHelp(forceState) {
+    state.showHelp =
+      typeof forceState === "boolean" ? forceState : !state.showHelp;
+    state.isDragging = false;
+    state.hookedBobbin = null;
   }
 
   function isTargetSeam(a, b) {
@@ -234,6 +264,30 @@
       if (u !== nodeId && v !== nodeId) return false;
       return !state.litSeams.has(edgeKey(u, v));
     });
+  }
+
+  function getReachableNextIds(nodeId) {
+    if (nodeId === null) return [3, 4]; // Recommended Eulerian start spools
+    return getRemainingSeamsFrom(nodeId).map(([u, v]) => (u === nodeId ? v : u));
+  }
+
+  function cycleWispToNextTarget() {
+    if (state.mode !== "playing" || state.showHelp) return;
+    const candidates = getReachableNextIds(state.activeNodeId);
+    if (candidates.length === 0) return;
+    const chosenId = candidates[state.tabCycleIndex % candidates.length];
+    state.tabCycleIndex = (state.tabCycleIndex + 1) % candidates.length;
+    moveWispToBobbin(chosenId);
+  }
+
+  function moveWispToBobbin(nodeId) {
+    if (nodeId < 0 || nodeId >= NODE_DEFINITIONS.length) return;
+    const node = NODE_DEFINITIONS[nodeId];
+    state.wisp.x = node.x;
+    state.wisp.y = node.y;
+    spawnBurst(node.x, node.y, "#ffd37a", 6);
+    const actionWord = state.activeNodeId === null ? "anchor" : "wind";
+    setStatus(`Wisp focused on ${node.label} — press Space or Enter to ${actionWord}.`);
   }
 
   function segmentHitsObstacle(x1, y1, x2, y2) {
@@ -288,10 +342,11 @@
       state.pegWraps[nodeId] = 1;
       state.bobbinSpins[nodeId] = 5.0 * windDir;
       state.gearMomentum = Math.min(1, state.gearMomentum + 0.45);
+      state.tabCycleIndex = 0;
       state.windAnims.push({ nodeId, progress: 0, dir: windDir });
       spawnBurst(targetNode.x, targetNode.y, "#ffd37a", 14);
       setStatus(
-        `Anchored on ${targetNode.label} (${state.spoolThreads[nodeId]}/${targetNode.spoolMax} thread). Wind to an adjacent peg!`
+        `Anchored on ${targetNode.label} (${state.spoolThreads[nodeId]}/${targetNode.spoolMax} thread). Follow a glowing NEXT ring to wind!`
       );
       return true;
     }
@@ -332,7 +387,6 @@
       return false;
     }
 
-    // Check active spool has enough thread for this seam wind
     if (state.spoolThreads[fromId] < SEAM_THREAD_COST) {
       state.spoolThreads[fromId] = 0;
       spawnBurst(fromNode.x, fromNode.y, "#ff5e3a", 16);
@@ -359,6 +413,7 @@
     state.bobbinSpins[fromId] = 5.5 * windDir;
     state.bobbinSpins[nodeId] = 8.0 * windDir;
     state.gearMomentum = 1.0;
+    state.tabCycleIndex = 0;
 
     if (!skipAnim) {
       state.windAnims.push({ nodeId, progress: 0, dir: windDir });
@@ -409,7 +464,7 @@
         );
         state.activeNodeId = null;
         state.visitedOrder = [];
-        setStatus(`Unwound starting anchor from ${prev.label}. Choose any bobbin spool.`);
+        setStatus(`Unwound starting anchor from ${prev.label}. Choose SW Base or SE Base.`);
       }
       return;
     }
@@ -427,6 +482,7 @@
     );
     state.bobbinSpins[last.toId] = -5.5 * last.dir;
     state.gearMomentum = 0.5;
+    state.tabCycleIndex = 0;
     spawnBurst(backNode.x, backNode.y, "#ffca7a", 10);
     setStatus(
       `Unwound seam back to ${backNode.label} (+${last.cost} thread restored: ${state.spoolThreads[last.fromId]}/${backNode.spoolMax}).`
@@ -448,18 +504,28 @@
     };
   }
 
-  // Mouse Input: click-wind OR drag-and-sweep around bobbin pegs
+  // Mouse Input: Help toggle, click-wind, or drag-and-sweep around bobbin pegs
   canvas.addEventListener("mousedown", (e) => {
     const pos = getCanvasCoords(e.clientX, e.clientY);
     state.pointer = pos;
 
-    if (state.mode !== "playing") {
+    if (state.showHelp) {
       if (
-        pos.x >= OVERLAY_BTN.x &&
-        pos.x <= OVERLAY_BTN.x + OVERLAY_BTN.w &&
-        pos.y >= OVERLAY_BTN.y &&
-        pos.y <= OVERLAY_BTN.y + OVERLAY_BTN.h
+        pointInRect(pos.x, pos.y, HELP_CLOSE_BTN) ||
+        pointInRect(pos.x, pos.y, HELP_PILL_BTN)
       ) {
+        toggleHelp(false);
+      }
+      return;
+    }
+
+    if (pointInRect(pos.x, pos.y, HELP_PILL_BTN)) {
+      toggleHelp(true);
+      return;
+    }
+
+    if (state.mode !== "playing") {
+      if (pointInRect(pos.x, pos.y, OVERLAY_BTN)) {
         resetGame();
       }
       return;
@@ -485,11 +551,15 @@
     state.pointer = pos;
     state.hoveredNodeId = findNodeAt(pos.x, pos.y, 34);
 
-    if (!state.isDragging || state.mode !== "playing" || state.activeNodeId === null) {
+    if (
+      state.showHelp ||
+      !state.isDragging ||
+      state.mode !== "playing" ||
+      state.activeNodeId === null
+    ) {
       return;
     }
 
-    // Active circular winding around a hooked bobbin's pegs
     if (state.hookedBobbin !== null) {
       const nb = NODE_DEFINITIONS[state.hookedBobbin.nodeId];
       const dist = Math.hypot(pos.x - nb.x, pos.y - nb.y);
@@ -518,7 +588,6 @@
       return;
     }
 
-    // Check if dragged thread enters another bobbin's peg ring
     const nearId = findNodeAt(pos.x, pos.y, PEG_HOOK_RADIUS);
     if (nearId !== null && nearId !== state.activeNodeId) {
       const fromNode = NODE_DEFINITIONS[state.activeNodeId];
@@ -565,7 +634,7 @@
   });
 
   window.addEventListener("mouseup", () => {
-    if (state.hookedBobbin !== null && state.mode === "playing") {
+    if (!state.showHelp && state.hookedBobbin !== null && state.mode === "playing") {
       if (Math.abs(state.hookedBobbin.sweptAngle) >= Math.PI * 0.45) {
         const targetId = state.hookedBobbin.nodeId;
         const dir = state.hookedBobbin.sweptAngle >= 0 ? 1 : -1;
@@ -586,16 +655,45 @@
   window.addEventListener("keydown", (e) => {
     const key = e.key.toLowerCase();
     if (
-      ["arrowup", "arrowdown", "arrowleft", "arrowright", " ", "backspace"].includes(
-        key
-      )
+      [
+        "arrowup",
+        "arrowdown",
+        "arrowleft",
+        "arrowright",
+        " ",
+        "backspace",
+        "tab",
+      ].includes(key)
     ) {
       e.preventDefault();
     }
     keysPressed.add(key);
 
+    if (key === "h") {
+      toggleHelp();
+      return;
+    }
+
+    if (key === "escape" && state.showHelp) {
+      toggleHelp(false);
+      return;
+    }
+
     if (key === "r") {
+      toggleHelp(false);
       resetGame();
+      return;
+    }
+
+    if (state.showHelp) return;
+
+    if (key === "tab" && state.mode === "playing") {
+      cycleWispToNextTarget();
+      return;
+    }
+
+    if (["1", "2", "3", "4", "5"].includes(key) && state.mode === "playing") {
+      moveWispToBobbin(Number(key) - 1);
       return;
     }
 
@@ -609,7 +707,10 @@
       if (nearId !== null) {
         selectOrLinkNode(nearId, 1, false);
       } else {
-        setStatus("Move the wisp onto a bobbin peg before pressing Space.", true);
+        setStatus(
+          "Move the wisp onto a bobbin with WASD/Arrows or press Tab to jump to one.",
+          true
+        );
       }
     }
   });
@@ -618,7 +719,14 @@
     keysPressed.delete(e.key.toLowerCase());
   });
 
-  restartBtn.addEventListener("click", resetGame);
+  restartBtn.addEventListener("click", () => {
+    toggleHelp(false);
+    resetGame();
+  });
+
+  if (helpBtn) {
+    helpBtn.addEventListener("click", () => toggleHelp());
+  }
 
   // Simulation Update
   function update(dt) {
@@ -657,7 +765,7 @@
       m.x += m.vx * dt + Math.sin(state.time * 1.4 + m.phase) * 6 * dt;
       m.y += m.vy * dt;
       if (m.y < HUD_HEIGHT - 10) {
-        m.y = HEIGHT + 8;
+        m.y = HEIGHT - HINT_BAR_HEIGHT - 4;
         m.x = Math.random() * WIDTH;
       }
       if (m.x < 0) m.x = WIDTH;
@@ -676,7 +784,7 @@
       }
     }
 
-    if (state.mode === "playing") {
+    if (state.mode === "playing" && !state.showHelp) {
       let mx = 0;
       let my = 0;
       if (keysPressed.has("a") || keysPressed.has("arrowleft")) mx -= 1;
@@ -694,7 +802,10 @@
 
         const margin = state.wisp.radius + 14;
         state.wisp.x = Math.max(margin, Math.min(WIDTH - margin, nextX));
-        state.wisp.y = Math.max(HUD_HEIGHT + margin, Math.min(HEIGHT - margin, nextY));
+        state.wisp.y = Math.max(
+          HUD_HEIGHT + margin,
+          Math.min(HEIGHT - HINT_BAR_HEIGHT - margin, nextY)
+        );
 
         for (const obs of OBSTACLES) {
           const dx = state.wisp.x - obs.x;
@@ -716,7 +827,7 @@
   function drawBackground() {
     const bgGrad = ctx.createRadialGradient(
       RING_CENTER.x,
-      HEIGHT * 0.52,
+      HEIGHT * 0.5,
       40,
       WIDTH * 0.5,
       HEIGHT * 0.5,
@@ -745,10 +856,10 @@
     ctx.strokeStyle = `rgba(255, 166, 54, ${pulse})`;
     ctx.lineWidth = 2;
     const veins = [
-      [[24, 145], [110, 210], [185, 268]],
-      [[60, 535], [150, 480], [230, 468]],
-      [[685, 195], [625, 235], [575, 268]],
-      [[675, 535], [600, 490], [530, 468]],
+      [[24, 145], [110, 205], [185, 260]],
+      [[60, 515], [150, 466], [230, 454]],
+      [[685, 195], [625, 232], [575, 260]],
+      [[675, 515], [600, 476], [530, 454]],
     ];
     for (const vein of veins) {
       ctx.beginPath();
@@ -831,14 +942,14 @@
     ctx.strokeStyle = "rgba(255, 180, 76, 0.16)";
     ctx.lineWidth = 10;
     ctx.beginPath();
-    ctx.arc(RING_CENTER.x, RING_CENTER.y, 198, 0, Math.PI * 2);
+    ctx.arc(RING_CENTER.x, RING_CENTER.y, 196, 0, Math.PI * 2);
     ctx.stroke();
 
     ctx.strokeStyle = "rgba(255, 206, 120, 0.28)";
     ctx.lineWidth = 1.5;
     ctx.setLineDash([6, 10]);
     ctx.beginPath();
-    ctx.arc(RING_CENTER.x, RING_CENTER.y, 198, 0, Math.PI * 2);
+    ctx.arc(RING_CENTER.x, RING_CENTER.y, 196, 0, Math.PI * 2);
     ctx.stroke();
     ctx.setLineDash([]);
 
@@ -976,7 +1087,33 @@
     }
   }
 
+  function drawHintPill(cx, cy, text, bgColor, strokeColor, textColor) {
+    ctx.save();
+    ctx.font = "700 10px Segoe UI, sans-serif";
+    const padX = 8;
+    const w = ctx.measureText(text).width + padX * 2;
+    const h = 18;
+    ctx.fillStyle = bgColor;
+    ctx.strokeStyle = strokeColor;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.roundRect(cx - w / 2, cy - h / 2, w, h, 9);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = textColor;
+    ctx.fillText(text, cx, cy + 0.5);
+    ctx.restore();
+  }
+
   function drawThreadAndTargetSeams() {
+    const reachableIds =
+      state.mode === "playing" && state.activeNodeId !== null
+        ? new Set(getReachableNextIds(state.activeNodeId))
+        : new Set();
+
     for (const [u, v] of TARGET_SEAMS) {
       const a = NODE_DEFINITIONS[u];
       const b = NODE_DEFINITIONS[v];
@@ -984,14 +1121,41 @@
       const isLit = state.litSeams.has(key);
 
       if (!isLit) {
+        const isNextCandidate =
+          state.activeNodeId !== null &&
+          ((u === state.activeNodeId && reachableIds.has(v)) ||
+            (v === state.activeNodeId && reachableIds.has(u)));
+
         ctx.save();
         ctx.setLineDash([7, 7]);
-        ctx.strokeStyle = "rgba(255, 195, 102, 0.36)";
-        ctx.lineWidth = 2.6;
+        ctx.strokeStyle = isNextCandidate
+          ? "rgba(255, 224, 130, 0.65)"
+          : "rgba(255, 195, 102, 0.34)";
+        ctx.lineWidth = isNextCandidate ? 3 : 2.5;
         ctx.beginPath();
         ctx.moveTo(a.x, a.y);
         ctx.lineTo(b.x, b.y);
         ctx.stroke();
+
+        // Directional chevron hint along reachable next seams
+        if (isNextCandidate && state.mode === "playing") {
+          const from = u === state.activeNodeId ? a : b;
+          const to = u === state.activeNodeId ? b : a;
+          const ang = Math.atan2(to.y - from.y, to.x - from.x);
+          const t = 0.5 + 0.14 * Math.sin(state.time * 3.4);
+          const mx = from.x + (to.x - from.x) * t;
+          const my = from.y + (to.y - from.y) * t;
+          ctx.translate(mx, my);
+          ctx.rotate(ang);
+          ctx.setLineDash([]);
+          ctx.strokeStyle = "rgba(255, 236, 160, 0.9)";
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(-6, -5);
+          ctx.lineTo(3, 0);
+          ctx.lineTo(-6, 5);
+          ctx.stroke();
+        }
         ctx.restore();
       } else {
         const pulseAmt = state.seamPulse.get(key) || 0;
@@ -1034,7 +1198,7 @@
       }
     }
 
-    if (state.mode === "playing" && state.activeNodeId !== null) {
+    if (state.mode === "playing" && state.activeNodeId !== null && !state.showHelp) {
       const from = NODE_DEFINITIONS[state.activeNodeId];
 
       if (state.hookedBobbin !== null) {
@@ -1094,14 +1258,23 @@
     }
   }
 
-  // Amber-Resin Bobbins with Radial Winding Pegs & Thinning Thread Coils
+  // Amber-Resin Bobbins with Radial Winding Pegs & On-Board Hints
   function drawBobbins() {
     const wispNearId = findNodeAt(state.wisp.x, state.wisp.y, 36);
+    const reachableIds =
+      state.mode === "playing" && state.activeNodeId !== null
+        ? new Set(getReachableNextIds(state.activeNodeId))
+        : new Set();
 
     for (const node of NODE_DEFINITIONS) {
       const isActive = state.activeNodeId === node.id;
       const isHovered = state.hoveredNodeId === node.id || wispNearId === node.id;
       const isHooked = state.hookedBobbin && state.hookedBobbin.nodeId === node.id;
+      const isStartHint =
+        state.mode === "playing" &&
+        state.activeNodeId === null &&
+        (node.id === 3 || node.id === 4);
+      const isNextTarget = reachableIds.has(node.id);
       const remainingSeams = getRemainingSeamsFrom(node.id).length;
       const wraps = state.pegWraps[node.id];
       const spoolThread = getEffectiveSpoolThread(node.id);
@@ -1121,6 +1294,8 @@
           ? "rgba(255, 240, 165, 0.85)"
           : isActive
           ? "rgba(255, 225, 130, 0.78)"
+          : isNextTarget
+          ? "rgba(170, 245, 160, 0.55)"
           : allDoneHere
           ? "rgba(255, 175, 64, 0.56)"
           : "rgba(255, 150, 35, 0.42)"
@@ -1130,6 +1305,20 @@
       ctx.beginPath();
       ctx.arc(0, 0, haloR, 0, Math.PI * 2);
       ctx.fill();
+
+      // Pulsing guide ring for valid NEXT targets or recommended START spools
+      if ((isNextTarget || isStartHint) && !isHooked && state.mode === "playing") {
+        ctx.save();
+        ctx.strokeStyle = isNextTarget
+          ? `rgba(170, 245, 155, ${0.45 + 0.3 * Math.sin(state.time * 4)})`
+          : `rgba(255, 224, 120, ${0.42 + 0.28 * Math.sin(state.time * 3.5)})`;
+        ctx.lineWidth = 2;
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath();
+        ctx.arc(0, 0, 30, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
 
       if (isHooked) {
         const pct = Math.min(
@@ -1180,14 +1369,12 @@
       ctx.lineWidth = 1.4;
       ctx.stroke();
 
-      // Dark wooden/resin spool base underneath thread reserve
       const flangeR = isActive ? 18 : 16;
       ctx.fillStyle = "#3b1b08";
       ctx.beginPath();
       ctx.arc(0, 0, flangeR, 0, Math.PI * 2);
       ctx.fill();
 
-      // Remaining thread coil radius shrinks proportionally as spool drains!
       if (spoolRatio > 0) {
         const coilR = 5.5 + (flangeR - 6) * spoolRatio;
         const coilGrad = ctx.createRadialGradient(-3, -3, 2, 0, 0, coilR);
@@ -1212,7 +1399,6 @@
         }
       }
 
-      // Spool flange rim outline
       ctx.strokeStyle = isLow && !allDoneHere ? "#ff7954" : isActive ? "#fff8dc" : "#ffcf82";
       ctx.lineWidth = isActive ? 2.2 : 1.4;
       ctx.beginPath();
@@ -1266,11 +1452,11 @@
         ctx.restore();
       }
 
-      // Bobbin label & per-spool thread bar underneath
+      // Bobbin number badge + label + per-spool thread bar underneath
       ctx.font = "600 12px Segoe UI, sans-serif";
       ctx.textAlign = "center";
       ctx.fillStyle = isActive ? "#fff1ba" : "rgba(248, 232, 205, 0.9)";
-      ctx.fillText(node.label, 0, 41);
+      ctx.fillText(`[${node.id + 1}] ${node.label}`, 0, 41);
 
       const barW = 54;
       const barH = 5;
@@ -1283,12 +1469,37 @@
       ctx.fillStyle = isLow ? "#ff987a" : "#e3c08d";
       ctx.fillText(`${spoolThread}/${node.spoolMax}`, 0, 62);
 
+      // Contextual on-board hint pills above bobbins
+      if (!isHooked && state.mode === "playing" && !state.showHelp) {
+        if (isStartHint) {
+          drawHintPill(
+            0,
+            -38,
+            "START HERE",
+            "rgba(42, 24, 9, 0.92)",
+            "rgba(255, 211, 122, 0.8)",
+            "#ffe596"
+          );
+        } else if (isNextTarget && isHovered) {
+          drawHintPill(
+            0,
+            -38,
+            "Click or Drag Pegs",
+            "rgba(22, 38, 20, 0.94)",
+            "rgba(165, 240, 145, 0.85)",
+            "#d9ffd0"
+          );
+        }
+      }
+
       ctx.restore();
     }
   }
 
   function drawWisp() {
     const w = state.wisp;
+    const nearId = findNodeAt(w.x, w.y, 36);
+
     ctx.save();
     ctx.translate(w.x, w.y);
 
@@ -1312,6 +1523,25 @@
     ctx.stroke();
 
     ctx.restore();
+
+    // Inline keyboard action hint near wisp when focused on a bobbin
+    if (
+      state.mode === "playing" &&
+      !state.showHelp &&
+      nearId !== null &&
+      !state.isDragging &&
+      nearId !== state.activeNodeId
+    ) {
+      const label = state.activeNodeId === null ? "Space: Anchor" : "Space: Wind";
+      drawHintPill(
+        w.x,
+        w.y - 26,
+        label,
+        "rgba(20, 12, 6, 0.92)",
+        "rgba(255, 210, 110, 0.75)",
+        "#fff2bf"
+      );
+    }
   }
 
   function drawParticles() {
@@ -1340,13 +1570,13 @@
     ctx.letterSpacing = "0.06em";
     ctx.fillStyle = "#ffd37a";
     ctx.textAlign = "left";
-    ctx.fillText(title, panel.x + 14, panel.y + 23);
+    ctx.fillText(title, panel.x + 14, panel.y + 22);
 
     ctx.strokeStyle = "rgba(255, 179, 71, 0.2)";
     ctx.lineWidth = 1;
     ctx.beginPath();
-    ctx.moveTo(panel.x + 12, panel.y + 32);
-    ctx.lineTo(panel.x + panel.w - 12, panel.y + 32);
+    ctx.moveTo(panel.x + 12, panel.y + 31);
+    ctx.lineTo(panel.x + panel.w - 12, panel.y + 31);
     ctx.stroke();
   }
 
@@ -1358,13 +1588,13 @@
 
     const minX = 185;
     const maxX = 575;
-    const minY = 148;
-    const maxY = 468;
+    const minY = 142;
+    const maxY = 454;
     const mapBox = {
       x: PATTERN_PANEL.x + 34,
-      y: PATTERN_PANEL.y + 48,
+      y: PATTERN_PANEL.y + 46,
       w: PATTERN_PANEL.w - 68,
-      h: 122,
+      h: 120,
     };
 
     const mapNode = (node) => ({
@@ -1414,11 +1644,11 @@
       PATTERN_PANEL.y + PATTERN_PANEL.h - 12
     );
 
-    // 2. Per-Spool Thread Reserves & Gears Card
+    // 2. Per-Spool Thread Reserves & Quick Hints Card
     drawPanelFrame(MECHANISM_PANEL, "SPOOL RESERVES");
 
-    let rowY = MECHANISM_PANEL.y + 54;
-    const rowStep = 33;
+    let rowY = MECHANISM_PANEL.y + 52;
+    const rowStep = 31;
     const barX = MECHANISM_PANEL.x + 68;
     const barW = 92;
 
@@ -1431,16 +1661,15 @@
       if (isActive) {
         ctx.fillStyle = "rgba(255, 185, 72, 0.14)";
         ctx.beginPath();
-        ctx.roundRect(MECHANISM_PANEL.x + 10, rowY - 14, MECHANISM_PANEL.w - 20, 26, 6);
+        ctx.roundRect(MECHANISM_PANEL.x + 10, rowY - 13, MECHANISM_PANEL.w - 20, 24, 6);
         ctx.fill();
       }
 
       ctx.textAlign = "left";
       ctx.font = isActive ? "700 11px Segoe UI, sans-serif" : "600 11px Segoe UI, sans-serif";
       ctx.fillStyle = isActive ? "#fff1ba" : "#e6cfa9";
-      ctx.fillText(node.short, MECHANISM_PANEL.x + 18, rowY + 3);
+      ctx.fillText(`${node.id + 1}.${node.short}`, MECHANISM_PANEL.x + 16, rowY + 3);
 
-      // Spool reserve bar
       ctx.fillStyle = "rgba(255, 255, 255, 0.1)";
       ctx.fillRect(barX, rowY - 5, barW, 8);
       ctx.fillStyle = isLow ? "#ff7954" : isActive ? "#ffe084" : "#eba034";
@@ -1454,7 +1683,7 @@
       rowY += rowStep;
     }
 
-    const gearStatusY = MECHANISM_PANEL.y + MECHANISM_PANEL.h - 36;
+    const tipY = MECHANISM_PANEL.y + MECHANISM_PANEL.h - 46;
     const spinningFast = state.gearMomentum > 0.12;
     ctx.textAlign = "left";
     ctx.font = "600 11px Segoe UI, sans-serif";
@@ -1462,16 +1691,67 @@
     ctx.fillText(
       `Gears: ${spinningFast ? "TRANSFERRING" : "IDLE MESH"}`,
       MECHANISM_PANEL.x + 16,
-      gearStatusY
+      tipY
     );
     ctx.font = "400 11px Segoe UI, sans-serif";
     ctx.fillStyle = "#c9965b";
     ctx.fillText(
-      "Z: Unwind & refund  ·  R: Restart",
+      "Tip: Start SW/SE · Tab: Next · Z: Undo",
       MECHANISM_PANEL.x + 16,
-      gearStatusY + 18
+      tipY + 18
     );
 
+    // Clickable On-Canvas Help Pill (? Guide)
+    ctx.fillStyle = state.showHelp
+      ? "rgba(255, 179, 71, 0.28)"
+      : "rgba(24, 14, 7, 0.9)";
+    ctx.strokeStyle = "rgba(255, 195, 96, 0.65)";
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.roundRect(
+      HELP_PILL_BTN.x,
+      HELP_PILL_BTN.y,
+      HELP_PILL_BTN.w,
+      HELP_PILL_BTN.h,
+      13
+    );
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.textAlign = "center";
+    ctx.font = "700 11px Segoe UI, sans-serif";
+    ctx.fillStyle = "#ffe596";
+    ctx.fillText(
+      "? Guide (H)",
+      HELP_PILL_BTN.x + HELP_PILL_BTN.w / 2,
+      HELP_PILL_BTN.y + 17
+    );
+
+    ctx.restore();
+  }
+
+  // Persistent Bottom On-Screen Controls & Hints Strip
+  function drawBottomHintBar() {
+    const y = HEIGHT - HINT_BAR_HEIGHT;
+    ctx.save();
+    ctx.fillStyle = "rgba(12, 7, 4, 0.92)";
+    ctx.fillRect(0, y, WIDTH, HINT_BAR_HEIGHT);
+
+    ctx.strokeStyle = "rgba(255, 179, 71, 0.3)";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(WIDTH, y);
+    ctx.stroke();
+
+    ctx.textAlign = "center";
+    ctx.font = "600 11.5px Segoe UI, sans-serif";
+    ctx.fillStyle = "#e6cfa9";
+    ctx.fillText(
+      "CONTROLS:  [Click / Drag Pegs] Wind   ·   [WASD / Arrows] Move Wisp   ·   [Tab / 1-5] Focus Bobbin   ·   [Space / Enter] Anchor & Wind   ·   [Z] Unwind   ·   [R] Restart   ·   [H] Guide",
+      WIDTH / 2,
+      y + 20
+    );
     ctx.restore();
   }
 
@@ -1503,11 +1783,13 @@
     ctx.textAlign = "center";
     ctx.font = "600 15px Segoe UI, sans-serif";
     ctx.fillStyle = "#f8ebd7";
-    ctx.fillText("Amber Caverns — Limited Spool Thread", WIDTH / 2, 27);
+    ctx.fillText("Amber Caverns — Bobbin Seam Puzzle", WIDTH / 2, 27);
     ctx.font = "400 12px Segoe UI, sans-serif";
     ctx.fillStyle = "#c9965b";
     ctx.fillText(
-      "Wind thread around pegs before any active spool runs dry",
+      state.activeNodeId === null
+        ? "Hint: Start on SW Base [4] or SE Base [5] to wind all 8 seams"
+        : "Follow glowing NEXT rings using mouse or keyboard (H for guide)",
       WIDTH / 2,
       47
     );
@@ -1532,7 +1814,7 @@
       ctx.fillText("Select a spool to begin", WIDTH - 24, 47);
     }
 
-    if (state.flashTimer > 0 && state.mode === "playing") {
+    if (state.flashTimer > 0 && state.mode === "playing" && !state.showHelp) {
       ctx.textAlign = "center";
       ctx.font = "600 13px Segoe UI, sans-serif";
       ctx.fillStyle = "rgba(255, 130, 82, 0.95)";
@@ -1542,8 +1824,81 @@
     ctx.restore();
   }
 
+  function drawHelpOverlay() {
+    if (!state.showHelp) return;
+
+    ctx.save();
+    ctx.fillStyle = "rgba(8, 4, 2, 0.78)";
+    ctx.fillRect(0, HUD_HEIGHT, WIDTH, HEIGHT - HUD_HEIGHT);
+
+    const cx = WIDTH / 2 - HELP_CARD.w / 2;
+    const cy = HEIGHT / 2 - HELP_CARD.h / 2;
+
+    ctx.fillStyle = "#190e07";
+    ctx.strokeStyle = "#ffd37a";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(cx, cy, HELP_CARD.w, HELP_CARD.h, 14);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.textAlign = "center";
+    ctx.font = "700 22px Segoe UI, sans-serif";
+    ctx.fillStyle = "#ffd37a";
+    ctx.fillText("How to Play — Amber Caverns", WIDTH / 2, cy + 40);
+
+    const lines = [
+      {
+        title: "GOAL",
+        body: "Wind all 8 target seams in 1 continuous chain before an active spool runs out.",
+      },
+      {
+        title: "MOUSE CONTROLS",
+        body: "Click any bobbin to anchor. Click a NEXT bobbin or drag & circle around its pegs to wind.",
+      },
+      {
+        title: "KEYBOARD CONTROLS",
+        body: "WASD / Arrows move wisp · Tab jumps to next valid bobbin · 1-5 snap · Space winds.",
+      },
+      {
+        title: "UNDO & TIP",
+        body: "Press Z to unwind & refund thread · Start on SW Base [4] or SE Base [5] to avoid dead ends.",
+      },
+    ];
+
+    let y = cy + 78;
+    ctx.textAlign = "left";
+    for (const item of lines) {
+      ctx.font = "700 12px Segoe UI, sans-serif";
+      ctx.fillStyle = "#ffbe55";
+      ctx.fillText(item.title, cx + 28, y);
+
+      ctx.font = "400 13px Segoe UI, sans-serif";
+      ctx.fillStyle = "#f2dfc3";
+      ctx.fillText(item.body, cx + 28, y + 18);
+      y += 54;
+    }
+
+    ctx.fillStyle = "#ff9f2e";
+    ctx.beginPath();
+    ctx.roundRect(
+      HELP_CLOSE_BTN.x,
+      HELP_CLOSE_BTN.y,
+      HELP_CLOSE_BTN.w,
+      HELP_CLOSE_BTN.h,
+      8
+    );
+    ctx.fill();
+
+    ctx.textAlign = "center";
+    ctx.font = "700 14px Segoe UI, sans-serif";
+    ctx.fillStyle = "#1c0e04";
+    ctx.fillText("Got It! (H)", WIDTH / 2, HELP_CLOSE_BTN.y + 24);
+    ctx.restore();
+  }
+
   function drawEndOverlay() {
-    if (state.mode === "playing") return;
+    if (state.mode === "playing" || state.showHelp) return;
 
     ctx.save();
     ctx.fillStyle = "rgba(8, 4, 2, 0.72)";
@@ -1600,8 +1955,10 @@
     drawWisp();
     drawParticles();
     drawSidePanels();
+    drawBottomHintBar();
     drawHUD();
     drawEndOverlay();
+    drawHelpOverlay();
   }
 
   let lastTimestamp = 0;

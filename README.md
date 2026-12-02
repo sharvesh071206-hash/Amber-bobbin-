@@ -23,13 +23,19 @@ A single-screen 2D HTML5 Canvas & JavaScript puzzle game set inside glowing foss
 - **Per-Spool Limited Thread**:
   - Every bobbin spool carries a finite thread reserve (`Apex: 30`, `West/East/SW/SE: 50`) shown both by its thinning golden coil and per-bobbin meter bar on the board and in the **SPOOL RESERVES** panel.
   - Winding a seam drains thread in real time as you sweep around target pegs (`20` units per completed seam, `10` units lost on invalid links).
-  - Running out of thread on the active spool ends the attempt until restarted (`R`) or unwound (`Z`) prior to emptying.
+
+## Phase 5
+- **Clear Mouse & Keyboard Controls + On-Screen Hints**:
+  - **Contextual Board Hints**: `START HERE` badges on optimal starting spools (`SW Base` / `SE Base`), glowing `NEXT` rings and directional seam arrows for valid next targets, and an inline `[Space] Wind` prompt when the wisp hovers over a bobbin.
+  - **On-Screen Controls Strip**: Persistent keycap & mouse legend along the bottom of the canvas (`Click/Drag`, `WASD/Arrows`, `Space`, `Tab`, `Z`, `R`, `H`).
+  - **How to Play Modal (`H` / Button)**: Toggleable on-screen guide covering controls, spool thread rules, and puzzle tips, plus `Tab` keyboard target-cycling and `1`–`5` quick-focus shortcuts.
 
 ## Controls
-- **Mouse**: Click a bobbin peg to anchor; drag around the next bobbin's pegs (or click it) to wind the seam.
-- **Keyboard**: Move the luminous wisp with `WASD` or `Arrow` keys and press `Space` / `Enter` to anchor or wind around a bobbin peg.
-- **Unwind**: Press `Z` or `Backspace` to unwind the last seam and refund its thread to the spool.
-- **Restart**: Press `R` or click **Restart**.
+- **Mouse**: Click a bobbin peg to anchor; click or drag & circle around the next bobbin's pegs to wind the seam.
+- **Keyboard**: Move the luminous wisp with `WASD` or `Arrow` keys (or press `Tab` to jump to the next valid bobbin, or `1`–`5` to jump to a bobbin), then press `Space` / `Enter` to anchor or wind.
+- **Unwind**: Press `Z` or `Backspace` to unwind the last seam and refund its thread.
+- **How to Play**: Press `H` or click **How to Play (H)**.
+- **Restart**: Press `R` or click **Restart (R)**.
 
 ## Running Locally
 Open `index.html` directly in a browser, or serve the folder with any static HTTP server:
