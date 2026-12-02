@@ -14,6 +14,7 @@ A single-screen 2D HTML5 Canvas & JavaScript puzzle game set inside glowing foss
 - **Phase 9**: **Gear-to-Ring Motion Transfer** — turning any gear propagates rotational torque and glowing momentum pulses across meshed bridge gears to spin connected puzzle rings.
 - **Phase 10**: **Hardening Resin Drips in Level 2** — molten amber drips telegraph with ceiling drops & floor target rings before hardening into temporary resin crusts that block thread paths and drain `10` spool thread on contact, forcing rapid repositioning (none in Level 1).
 - **Phase 11**: **Clear Gameplay Feedback** — live thread reserve bars, floating `-20`/`-10`/`+20` deltas, pattern completion percentages and node checkmarks, hazard countdowns/block markers, tone-coded alert pills, and detailed win/loss summary cards with ratings and recovery tips.
+- **Phase 12**: **Win Screen, Lose Screen & Instant Restart** — distinct golden **YOU WIN** and crimson **YOU LOSE** modal screens with stats and next-step buttons, plus one-click **Instant Restart (R)** buttons in the bottom bar, on-canvas pill (`↻ Restart (R)`), and end overlays.
 
 ## Levels
 1. **Level 1 — Calm Tutorial**: 1 central bobbin + 2 flanking pegs (`30` thread per spool), 2 calm seams (`20` thread each), no resin drips, live Tutorial Coach lessons.
@@ -25,7 +26,7 @@ A single-screen 2D HTML5 Canvas & JavaScript puzzle game set inside glowing foss
 - **Unwind**: Press `Z` or `Backspace` to unwind the last seam and refund thread.
 - **Switch Level**: Click **Switch to Level 1/2** or advance directly after completing Level 1.
 - **How to Play**: Press `H` or click **How to Play (H)**.
-- **Restart**: Press `R` or click **Restart (R)**.
+- **Instant Restart**: Press `R` (or `Enter`/`Space` on a lose screen), click the on-canvas **↻ Restart (R)** pill, or click **Instant Restart (R)**.
 
 ## Running Locally
 Open `index.html` directly in a browser, or serve the folder with any static HTTP server:

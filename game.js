@@ -61,6 +61,7 @@
   };
 
   const HELP_PILL_BTN = { x: 612, y: 76, w: 92, h: 26 };
+  const RESTART_PILL_BTN = { x: 612, y: 108, w: 92, h: 26 };
   const HELP_CARD = { w: 620, h: 360 };
   const HELP_CLOSE_BTN = {
     x: WIDTH / 2 - 86,
@@ -405,7 +406,7 @@
     resetGame();
   }
 
-  function resetGame() {
+  function resetGame(showRestartFlash = false) {
     const lvl = getLevel();
     const nodes = lvl.nodes;
     state.mode = "playing";
@@ -454,7 +455,14 @@
     state.flashTimer = 0;
     state.flashTone = "info";
 
-    if (lvl.isTutorial) {
+    if (showRestartFlash) {
+      spawnBurst(state.wisp.x, state.wisp.y, "#ffd37a", 14);
+      setStatus(
+        `${lvl.name} restarted — ready to weave!`,
+        true,
+        "info"
+      );
+    } else if (lvl.isTutorial) {
       setStatus(
         "Calm Tutorial: Start on Left Peg [1] or Right Peg [3], wind around Central Bobbin [2], then finish on the other peg."
       );
@@ -980,18 +988,31 @@
       return;
     }
 
+    if (state.mode === "playing" && pointInRect(pos.x, pos.y, RESTART_PILL_BTN)) {
+      resetGame(true);
+      return;
+    }
+
     if (state.mode !== "playing") {
-      if (state.mode === "won" && state.levelIndex < LEVELS.length - 1) {
+      if (state.mode === "won") {
         if (pointInRect(pos.x, pos.y, OVERLAY_NEXT_BTN)) {
-          loadLevel(state.levelIndex + 1);
+          if (state.levelIndex < LEVELS.length - 1) {
+            loadLevel(state.levelIndex + 1);
+          } else {
+            resetGame(true);
+          }
           return;
         }
         if (pointInRect(pos.x, pos.y, OVERLAY_REPLAY_BTN)) {
-          resetGame();
+          if (state.levelIndex < LEVELS.length - 1) {
+            resetGame(true);
+          } else {
+            loadLevel(0);
+          }
           return;
         }
       } else if (pointInRect(pos.x, pos.y, OVERLAY_BTN)) {
-        resetGame();
+        resetGame(true);
       }
       return;
     }
@@ -1173,19 +1194,24 @@
 
     if (key === "r") {
       toggleHelp(false);
-      resetGame();
+      resetGame(true);
       return;
     }
 
     if (state.showHelp) return;
 
-    // Advance from Level 1 win screen into Level 2
-    if (
-      state.mode === "won" &&
-      state.levelIndex < LEVELS.length - 1 &&
-      (key === "enter" || key === " " || key === "n")
-    ) {
-      loadLevel(state.levelIndex + 1);
+    // Advance from Level 1 win screen into Level 2, or instant restart on Level 2 win / any loss
+    if (state.mode === "won" && (key === "enter" || key === " " || key === "n")) {
+      if (state.levelIndex < LEVELS.length - 1) {
+        loadLevel(state.levelIndex + 1);
+      } else {
+        resetGame(true);
+      }
+      return;
+    }
+
+    if (state.mode === "lost" && (key === "enter" || key === " ")) {
+      resetGame(true);
       return;
     }
 
@@ -1226,7 +1252,7 @@
 
   restartBtn.addEventListener("click", () => {
     toggleHelp(false);
-    resetGame();
+    resetGame(true);
   });
 
   if (helpBtn) {
@@ -2746,8 +2772,9 @@
       tipY + 34
     );
 
-    // Clickable On-Canvas Help Pill (? Guide)
-    ctx.fillStyle = state.showHelp
+    // Clickable On-Canvas Help Pill (? Guide) & Instant Restart Pill
+    const helpHover = pointInRect(state.pointer.x, state.pointer.y, HELP_PILL_BTN);
+    ctx.fillStyle = state.showHelp || helpHover
       ? "rgba(255, 179, 71, 0.28)"
       : "rgba(24, 14, 7, 0.9)";
     ctx.strokeStyle = "rgba(255, 195, 96, 0.65)";
@@ -2770,6 +2797,35 @@
       "? Guide (H)",
       HELP_PILL_BTN.x + HELP_PILL_BTN.w / 2,
       HELP_PILL_BTN.y + 17
+    );
+
+    const restartHover =
+      state.mode === "playing" &&
+      !state.showHelp &&
+      pointInRect(state.pointer.x, state.pointer.y, RESTART_PILL_BTN);
+    ctx.fillStyle = restartHover
+      ? "rgba(255, 159, 46, 0.34)"
+      : "rgba(32, 16, 6, 0.9)";
+    ctx.strokeStyle = restartHover
+      ? "rgba(255, 211, 122, 0.9)"
+      : "rgba(255, 165, 64, 0.6)";
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.roundRect(
+      RESTART_PILL_BTN.x,
+      RESTART_PILL_BTN.y,
+      RESTART_PILL_BTN.w,
+      RESTART_PILL_BTN.h,
+      13
+    );
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = "#ffd37a";
+    ctx.fillText(
+      "↻ Restart (R)",
+      RESTART_PILL_BTN.x + RESTART_PILL_BTN.w / 2,
+      RESTART_PILL_BTN.y + 17
     );
 
     ctx.restore();
@@ -3100,7 +3156,7 @@
     const hasNextLevel = isWin && state.levelIndex < LEVELS.length - 1;
 
     ctx.save();
-    ctx.fillStyle = "rgba(8, 4, 2, 0.76)";
+    ctx.fillStyle = isWin ? "rgba(12, 8, 2, 0.78)" : "rgba(22, 6, 4, 0.82)";
     ctx.fillRect(0, HUD_HEIGHT, WIDTH, HEIGHT - HUD_HEIGHT);
 
     const cardW = OVERLAY_CARD.w;
@@ -3108,8 +3164,25 @@
     const cx = WIDTH / 2 - cardW / 2;
     const cy = HEIGHT / 2 - cardH / 2 + OVERLAY_CARD.offsetY;
 
-    ctx.fillStyle = "#190e07";
-    ctx.strokeStyle = isWin ? "#ffd37a" : "#ff7048";
+    // Subtle outcome aura behind modal card
+    const aura = ctx.createRadialGradient(
+      WIDTH / 2,
+      HEIGHT / 2,
+      40,
+      WIDTH / 2,
+      HEIGHT / 2,
+      cardW * 0.68
+    );
+    aura.addColorStop(
+      0,
+      isWin ? "rgba(255, 198, 72, 0.16)" : "rgba(255, 92, 62, 0.16)"
+    );
+    aura.addColorStop(1, "rgba(0, 0, 0, 0)");
+    ctx.fillStyle = aura;
+    ctx.fillRect(0, HUD_HEIGHT, WIDTH, HEIGHT - HUD_HEIGHT);
+
+    ctx.fillStyle = isWin ? "#1b1107" : "#1e0c09";
+    ctx.strokeStyle = isWin ? "#ffd37a" : "#ff6b4a";
     ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.roundRect(cx, cy, cardW, cardH, 14);
@@ -3119,14 +3192,16 @@
     const lossInfo = isWin ? null : getLossDetails(lvl);
     const winRating = isWin ? getWinRating() : null;
 
-    // Top badge pill
-    const badgeText = isWin ? winRating.label : lossInfo.badge;
+    // Top outcome badge pill
+    const badgeText = isWin
+      ? `YOU WIN · ${winRating.label}`
+      : `YOU LOSE · ${lossInfo.badge}`;
     const badgeColor = isWin ? winRating.color : "#ff9b80";
-    const badgeBg = isWin ? winRating.bg : "rgba(62, 18, 12, 0.92)";
+    const badgeBg = isWin ? winRating.bg : "rgba(66, 18, 12, 0.94)";
     ctx.font = "700 11px Segoe UI, sans-serif";
-    const badgeW = ctx.measureText(badgeText).width + 24;
+    const badgeW = ctx.measureText(badgeText).width + 26;
     ctx.fillStyle = badgeBg;
-    ctx.strokeStyle = isWin ? "rgba(255, 211, 122, 0.65)" : "rgba(255, 120, 82, 0.7)";
+    ctx.strokeStyle = isWin ? "rgba(255, 211, 122, 0.65)" : "rgba(255, 112, 76, 0.78)";
     ctx.lineWidth = 1.2;
     ctx.beginPath();
     ctx.roundRect(WIDTH / 2 - badgeW / 2, cy + 16, badgeW, 22, 11);
@@ -3177,8 +3252,12 @@
     for (let i = 0; i < stats.length; i++) {
       const st = stats[i];
       const tx = tilesStartX + i * (tileW + tileGap);
-      ctx.fillStyle = "rgba(255, 185, 78, 0.08)";
-      ctx.strokeStyle = "rgba(255, 179, 71, 0.25)";
+      ctx.fillStyle = isWin
+        ? "rgba(255, 185, 78, 0.08)"
+        : "rgba(255, 110, 75, 0.08)";
+      ctx.strokeStyle = isWin
+        ? "rgba(255, 179, 71, 0.25)"
+        : "rgba(255, 118, 82, 0.26)";
       ctx.lineWidth = 1;
       ctx.beginPath();
       ctx.roundRect(tx, tileY, tileW, tileH, 8);
@@ -3224,8 +3303,8 @@
 
       const tipFont = "600 11.5px Segoe UI, sans-serif";
       const tipLines = wrapTextLines(lossInfo.tip, cardW - 64, tipFont).slice(0, 2);
-      ctx.fillStyle = "rgba(255, 165, 64, 0.1)";
-      ctx.strokeStyle = "rgba(255, 179, 71, 0.28)";
+      ctx.fillStyle = "rgba(255, 130, 72, 0.11)";
+      ctx.strokeStyle = "rgba(255, 138, 86, 0.3)";
       ctx.lineWidth = 1;
       ctx.beginPath();
       ctx.roundRect(cx + 24, cy + 178, cardW - 48, 38, 8);
@@ -3240,8 +3319,9 @@
       });
     }
 
-    if (hasNextLevel) {
-      ctx.fillStyle = "#ff9f2e";
+    if (isWin) {
+      const nextHover = pointInRect(state.pointer.x, state.pointer.y, OVERLAY_NEXT_BTN);
+      ctx.fillStyle = nextHover ? "#ffb952" : "#ff9f2e";
       ctx.beginPath();
       ctx.roundRect(
         OVERLAY_NEXT_BTN.x,
@@ -3255,12 +3335,15 @@
       ctx.font = "700 14px Segoe UI, sans-serif";
       ctx.fillStyle = "#1c0e04";
       ctx.fillText(
-        "Next: Level 2 (Enter)",
+        hasNextLevel ? "Next: Level 2 (Enter)" : "Instant Restart (R)",
         OVERLAY_NEXT_BTN.x + OVERLAY_NEXT_BTN.w / 2,
         OVERLAY_NEXT_BTN.y + 25
       );
 
-      ctx.fillStyle = "rgba(255, 185, 78, 0.16)";
+      const replayHover = pointInRect(state.pointer.x, state.pointer.y, OVERLAY_REPLAY_BTN);
+      ctx.fillStyle = replayHover
+        ? "rgba(255, 185, 78, 0.28)"
+        : "rgba(255, 185, 78, 0.14)";
       ctx.strokeStyle = "rgba(255, 195, 96, 0.65)";
       ctx.lineWidth = 1.5;
       ctx.beginPath();
@@ -3276,20 +3359,21 @@
 
       ctx.fillStyle = "#ffd37a";
       ctx.fillText(
-        "Replay Level 1 (R)",
+        hasNextLevel ? "Instant Restart (R)" : "Back to Level 1",
         OVERLAY_REPLAY_BTN.x + OVERLAY_REPLAY_BTN.w / 2,
         OVERLAY_REPLAY_BTN.y + 25
       );
     } else {
-      ctx.fillStyle = "#ff9f2e";
+      const btnHover = pointInRect(state.pointer.x, state.pointer.y, OVERLAY_BTN);
+      ctx.fillStyle = btnHover ? "#ff9268" : "#ff734a";
       ctx.beginPath();
       ctx.roundRect(OVERLAY_BTN.x, OVERLAY_BTN.y, OVERLAY_BTN.w, OVERLAY_BTN.h, 8);
       ctx.fill();
 
-      ctx.font = "700 15px Segoe UI, sans-serif";
-      ctx.fillStyle = "#1c0e04";
+      ctx.font = "700 14.5px Segoe UI, sans-serif";
+      ctx.fillStyle = "#1b0905";
       ctx.fillText(
-        isWin ? "Play Again (R)" : "Try Again (R)",
+        "Instant Restart (R)",
         WIDTH / 2,
         OVERLAY_BTN.y + 25
       );
