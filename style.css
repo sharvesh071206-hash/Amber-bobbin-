@@ -122,6 +122,19 @@ canvas {
 #statusMessage {
   font-size: 0.88rem;
   color: #e6cfa9;
+  transition: color 0.15s ease;
+}
+
+#statusMessage[data-tone="warn"] {
+  color: #ffc273;
+}
+
+#statusMessage[data-tone="danger"] {
+  color: #ff8e70;
+}
+
+#statusMessage[data-tone="success"] {
+  color: #bfe89c;
 }
 
 .action-buttons {

@@ -40,24 +40,24 @@
     { x: 605, y: 325 },
   ];
 
-  const OVERLAY_CARD = { w: 540, h: 215, offsetY: 0 };
+  const OVERLAY_CARD = { w: 560, h: 288, offsetY: 0 };
   const OVERLAY_BTN = {
-    x: WIDTH / 2 - 90,
-    y: HEIGHT / 2 - OVERLAY_CARD.h / 2 + OVERLAY_CARD.offsetY + 134,
-    w: 180,
-    h: 42,
+    x: WIDTH / 2 - 96,
+    y: HEIGHT / 2 + OVERLAY_CARD.h / 2 + OVERLAY_CARD.offsetY - 58,
+    w: 192,
+    h: 40,
   };
   const OVERLAY_NEXT_BTN = {
-    x: WIDTH / 2 - 182,
+    x: WIDTH / 2 - 186,
     y: OVERLAY_BTN.y,
-    w: 174,
-    h: 42,
+    w: 178,
+    h: 40,
   };
   const OVERLAY_REPLAY_BTN = {
     x: WIDTH / 2 + 8,
     y: OVERLAY_BTN.y,
-    w: 174,
-    h: 42,
+    w: 178,
+    h: 40,
   };
 
   const HELP_PILL_BTN = { x: 612, y: 76, w: 92, h: 26 };
@@ -181,7 +181,12 @@
     mode: "playing", // "playing" | "won" | "lost"
     showHelp: false,
     loseReason: "",
+    loseKind: "depleted", // "depleted" | "deadend" | "resin" | "short"
     time: 0,
+    elapsedTime: 0,
+    mistakesCount: 0,
+    resinHits: 0,
+    unwindCount: 0,
     activeNodeId: null,
     hoveredNodeId: null,
     litSeams: new Set(),
@@ -221,9 +226,11 @@
     dripHitCooldown: 0,
     dripSpawnIndex: 0,
     particles: [],
+    floatingTexts: [],
     ambientMotes: [],
     flashMessage: "",
     flashTimer: 0,
+    flashTone: "warn",
   };
 
   function getLevel() {
@@ -331,11 +338,53 @@
     }
   }
 
-  function setStatus(text, flash = false) {
+  function spawnFloatingText(x, y, text, color = "#ffd37a") {
+    state.floatingTexts.push({
+      x,
+      y,
+      text,
+      color,
+      life: 1.35,
+      maxLife: 1.35,
+      vy: -32,
+    });
+  }
+
+  function formatTime(seconds) {
+    const total = Math.max(0, Math.floor(seconds));
+    const mins = Math.floor(total / 60);
+    const secs = total % 60;
+    return `${mins}:${secs.toString().padStart(2, "0")}`;
+  }
+
+  function wrapTextLines(text, maxWidth, font) {
+    ctx.save();
+    ctx.font = font;
+    const words = String(text || "").split(/\s+/);
+    const lines = [];
+    let current = "";
+    for (const word of words) {
+      const candidate = current ? `${current} ${word}` : word;
+      if (ctx.measureText(candidate).width <= maxWidth) {
+        current = candidate;
+      } else {
+        if (current) lines.push(current);
+        current = word;
+      }
+    }
+    if (current) lines.push(current);
+    ctx.restore();
+    return lines;
+  }
+
+  function setStatus(text, flash = false, tone = "info") {
+    const resolvedTone = flash && tone === "info" ? "warn" : tone;
     statusEl.textContent = text;
+    statusEl.dataset.tone = resolvedTone;
     if (flash) {
       state.flashMessage = text;
-      state.flashTimer = 1.6;
+      state.flashTimer = 2.0;
+      state.flashTone = resolvedTone;
     }
   }
 
@@ -361,6 +410,11 @@
     const nodes = lvl.nodes;
     state.mode = "playing";
     state.loseReason = "";
+    state.loseKind = "depleted";
+    state.elapsedTime = 0;
+    state.mistakesCount = 0;
+    state.resinHits = 0;
+    state.unwindCount = 0;
     state.activeNodeId = null;
     state.hoveredNodeId = null;
     state.litSeams = new Set();
@@ -394,9 +448,11 @@
     state.wisp.vy = 0;
     state.wisp.hitFlash = 0;
     state.particles = [];
+    state.floatingTexts = [];
     state.ambientMotes = createAmbientMotes();
     state.flashMessage = "";
     state.flashTimer = 0;
+    state.flashTone = "info";
 
     if (lvl.isTutorial) {
       setStatus(
@@ -503,6 +559,7 @@
     if (state.dripHitCooldown > 0 || state.mode !== "playing") return;
     state.dripHitCooldown = 0.85;
     state.wisp.hitFlash = 0.45;
+    state.resinHits += 1;
     spawnBurst(drip.tx, drip.ty, "#ff5e3a", 16);
 
     const targetSpoolId =
@@ -512,14 +569,22 @@
       0,
       state.spoolThreads[targetSpoolId] - RESIN_HIT_COST
     );
+    spawnFloatingText(
+      drip.tx,
+      drip.ty - 14,
+      `-${RESIN_HIT_COST} ${targetNode.short}`,
+      "#ff7854"
+    );
     setStatus(
       `Hardened resin hit! Reposition quickly! (-${RESIN_HIT_COST} ${targetNode.short} thread)`,
-      true
+      true,
+      "danger"
     );
 
     if (state.spoolThreads[targetSpoolId] <= 0) {
       triggerLose(
-        `Hardened resin drained ${targetNode.label} before completing the seam pattern.`
+        `Hardened resin drained ${targetNode.label} before completing the seam pattern.`,
+        "resin"
       );
     }
   }
@@ -637,6 +702,7 @@
 
   function spendInvalidThread(fromId, reasonText) {
     const fromNode = getNodes()[fromId];
+    state.mistakesCount += 1;
     if (getLevel().isTutorial) {
       state.hadTutorialMistake = true;
     }
@@ -644,9 +710,22 @@
       0,
       state.spoolThreads[fromId] - MISTAKE_THREAD_COST
     );
-    setStatus(`${reasonText} (-${MISTAKE_THREAD_COST} ${fromNode.short} thread)`, true);
+    spawnFloatingText(
+      fromNode.x,
+      fromNode.y - 28,
+      `-${MISTAKE_THREAD_COST} ${fromNode.short}`,
+      "#ff945c"
+    );
+    setStatus(
+      `${reasonText} (-${MISTAKE_THREAD_COST} ${fromNode.short} thread)`,
+      true,
+      "warn"
+    );
     if (state.spoolThreads[fromId] <= 0) {
-      triggerLose(`${fromNode.label} thread emptied before completing the seam pattern.`);
+      triggerLose(
+        `${fromNode.label} thread emptied before completing the seam pattern.`,
+        "depleted"
+      );
     }
   }
 
@@ -692,11 +771,18 @@
     if (hit) {
       spawnBurst(hit.cx, hit.cy, "#ff5e3a", 18);
       state.wisp.hitFlash = 0.35;
+      spawnFloatingText(
+        hit.cx,
+        hit.cy - 14,
+        hit.type === "resin" ? "RESIN BLOCK" : "OBSIDIAN",
+        "#ff7854"
+      );
       setStatus(
         hit.type === "resin"
           ? "Path blocked by hardened resin! Reposition or wait."
           : "Thread blocked by obsidian outcrop!",
-        true
+        true,
+        "danger"
       );
       return false;
     }
@@ -721,13 +807,20 @@
       state.spoolThreads[fromId] = 0;
       spawnBurst(fromNode.x, fromNode.y, "#ff5e3a", 16);
       triggerLose(
-        `${fromNode.label} ran out of thread (${SEAM_THREAD_COST} needed).`
+        `${fromNode.label} ran out of thread (${SEAM_THREAD_COST} needed).`,
+        "short"
       );
       return false;
     }
 
     // Valid thread wind: consume limited thread from source node
     state.spoolThreads[fromId] -= SEAM_THREAD_COST;
+    spawnFloatingText(
+      fromNode.x,
+      fromNode.y - 26,
+      `-${SEAM_THREAD_COST} ${fromNode.short}`,
+      "#ffd37a"
+    );
     state.litSeams.add(key);
     state.seamPulse.set(key, 1.0);
     state.woundSeamsOrder.push({
@@ -763,31 +856,41 @@
       }
       if (lvl.isTutorial) {
         setStatus(
-          "Level 1 Tutorial Complete! Click Next: Level 2 (or press Enter) to play the full cavern stage."
+          "Level 1 Tutorial Complete! Click Next: Level 2 (or press Enter) to play the full cavern stage.",
+          false,
+          "success"
         );
       } else {
-        setStatus("Target Seam Pattern Complete! Press R or click Restart to play again.");
+        setStatus(
+          "Target Seam Pattern Complete! Press R or click Restart to play again.",
+          false,
+          "success"
+        );
       }
       return true;
     }
 
     const remainingFromHere = getRemainingSeamsFrom(state.activeNodeId);
     if (remainingFromHere.length === 0) {
-      triggerLose(lvl.deadEndHint);
+      triggerLose(lvl.deadEndHint, "deadend");
       return true;
     }
 
     if (state.spoolThreads[nodeId] < SEAM_THREAD_COST) {
       triggerLose(
-        `${targetNode.label} has only ${state.spoolThreads[nodeId]} thread left—too short for the next seam!`
+        `${targetNode.label} has only ${state.spoolThreads[nodeId]} thread left—too short for the next seam!`,
+        "short"
       );
       return true;
     }
 
+    const leftSeams = seams.length - state.litSeams.size;
     setStatus(
       lvl.isTutorial && state.litSeams.size === 1
         ? `Great! Wound onto ${targetNode.label} (1/${seams.length}). Now finish at the remaining peg!`
-        : `Wound around ${targetNode.label} (${state.litSeams.size}/${seams.length}). ${targetNode.short}: ${state.spoolThreads[nodeId]}/${targetNode.spoolMax} thread.`
+        : `Wound ${state.litSeams.size}/${seams.length} (${leftSeams} left) · ${targetNode.short}: ${state.spoolThreads[nodeId]}/${targetNode.spoolMax} thread.`,
+      false,
+      "success"
     );
     return true;
   }
@@ -813,6 +916,7 @@
     }
 
     const last = state.woundSeamsOrder.pop();
+    state.unwindCount += 1;
     state.litSeams.delete(last.key);
     state.seamPulse.delete(last.key);
     state.visitedOrder.pop();
@@ -827,16 +931,25 @@
     state.gearMomentum = 0.5;
     state.tabCycleIndex = 0;
     spawnBurst(backNode.x, backNode.y, "#ffca7a", 10);
+    spawnFloatingText(
+      backNode.x,
+      backNode.y - 26,
+      `+${last.cost} ${backNode.short}`,
+      "#a6eb8a"
+    );
     setStatus(
-      `Unwound seam back to ${backNode.label} (${state.litSeams.size}/${seams.length}).`
+      `Unwound seam back to ${backNode.label} (${state.litSeams.size}/${seams.length}) · +${last.cost} thread refunded.`,
+      false,
+      "success"
     );
   }
 
-  function triggerLose(reason) {
+  function triggerLose(reason, kind = "depleted") {
     state.mode = "lost";
     state.loseReason = reason;
+    state.loseKind = kind;
     state.hookedBobbin = null;
-    setStatus(`${reason} Press R or Restart to try again.`);
+    setStatus(`${reason} Press R or Restart to try again.`, false, "danger");
   }
 
   function getCanvasCoords(clientX, clientY) {
@@ -970,11 +1083,18 @@
         spawnBurst(hit.cx, hit.cy, "#ff5e3a", 16);
         state.wisp.hitFlash = 0.35;
         state.isDragging = false;
+        spawnFloatingText(
+          hit.cx,
+          hit.cy - 14,
+          hit.type === "resin" ? "RESIN BLOCK" : "OBSIDIAN",
+          "#ff7854"
+        );
         setStatus(
           hit.type === "resin"
             ? "Path blocked by hardened resin! Reposition or wait."
             : "Thread blocked by obsidian outcrop!",
-          true
+          true,
+          "danger"
         );
         return;
       }
@@ -1219,7 +1339,17 @@
       }
     }
 
+    for (let i = state.floatingTexts.length - 1; i >= 0; i--) {
+      const ft = state.floatingTexts[i];
+      ft.y += ft.vy * dt;
+      ft.life -= dt;
+      if (ft.life <= 0) {
+        state.floatingTexts.splice(i, 1);
+      }
+    }
+
     if (state.mode === "playing" && !state.showHelp) {
+      state.elapsedTime += dt;
       let mx = 0;
       let my = 0;
       if (keysPressed.has("a") || keysPressed.has("arrowleft")) mx -= 1;
@@ -1627,6 +1757,11 @@
 
   function drawObstacles() {
     for (const obs of getObstacles()) {
+      const hovered =
+        state.mode === "playing" &&
+        !state.showHelp &&
+        Math.hypot(state.pointer.x - obs.x, state.pointer.y - obs.y) <= obs.r + 8;
+
       ctx.save();
       ctx.translate(obs.x, obs.y);
 
@@ -1649,11 +1784,22 @@
       ctx.fillStyle = rockGrad;
       ctx.fill();
 
-      ctx.strokeStyle = "rgba(255, 130, 65, 0.34)";
-      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = hovered ? "#ff7847" : "rgba(255, 130, 65, 0.34)";
+      ctx.lineWidth = hovered ? 2.2 : 1.5;
       ctx.stroke();
 
       ctx.restore();
+
+      if (hovered) {
+        drawHintPill(
+          obs.x,
+          obs.y - obs.r - 12,
+          "OBSIDIAN BARRIER",
+          "rgba(36, 14, 10, 0.94)",
+          "rgba(255, 120, 71, 0.85)",
+          "#ffb499"
+        );
+      }
     }
   }
 
@@ -1661,6 +1807,7 @@
     for (const drip of state.resinDrips) {
       if (drip.phase === "falling") {
         const progress = Math.min(1, drip.timer / RESIN_FALL_TIME);
+        const timeLeft = Math.max(0.1, RESIN_FALL_TIME - drip.timer).toFixed(1);
         const pulse = 0.45 + 0.4 * Math.sin(state.time * 14);
 
         // Floor landing warning reticle
@@ -1677,6 +1824,11 @@
         ctx.beginPath();
         ctx.arc(drip.tx, drip.ty, Math.max(3, drip.r * (1 - progress)), 0, Math.PI * 2);
         ctx.stroke();
+
+        ctx.font = "700 9px Segoe UI, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillStyle = "#ffc27a";
+        ctx.fillText(`DRIP ${timeLeft}s`, drip.tx, drip.ty + drip.r + 12);
 
         // Falling glowing resin teardrop
         ctx.fillStyle = "rgba(255, 152, 42, 0.35)";
@@ -1697,9 +1849,11 @@
         ctx.fill();
         ctx.restore();
       } else {
+        const remainTime = Math.max(0, RESIN_HARD_TIME - drip.timer);
+        const remainRatio = remainTime / RESIN_HARD_TIME;
         const fade =
           drip.timer > RESIN_HARD_TIME - 0.8
-            ? Math.max(0, (RESIN_HARD_TIME - drip.timer) / 0.8)
+            ? Math.max(0, remainTime / 0.8)
             : 1;
         ctx.save();
         ctx.globalAlpha = fade;
@@ -1728,10 +1882,26 @@
         ctx.lineWidth = 2;
         ctx.stroke();
 
-        ctx.font = "700 8.5px Segoe UI, sans-serif";
+        // Remaining hardened duration arc
+        ctx.strokeStyle = "rgba(255, 224, 178, 0.78)";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(
+          0,
+          0,
+          drip.r + 4,
+          -Math.PI / 2,
+          -Math.PI / 2 + Math.PI * 2 * remainRatio
+        );
+        ctx.stroke();
+
+        ctx.font = "700 8px Segoe UI, sans-serif";
         ctx.textAlign = "center";
         ctx.fillStyle = "#ffe0b2";
-        ctx.fillText("RESIN", 0, 3);
+        ctx.fillText("RESIN", 0, 1);
+        ctx.font = "600 8px Segoe UI, sans-serif";
+        ctx.fillStyle = "#ffbe8a";
+        ctx.fillText(`${remainTime.toFixed(1)}s`, 0, 10);
         ctx.restore();
       }
     }
@@ -1892,13 +2062,36 @@
 
         ctx.save();
         ctx.setLineDash([5, 5]);
-        ctx.strokeStyle = hit ? "rgba(255, 92, 64, 0.9)" : "rgba(255, 229, 138, 0.85)";
+        ctx.strokeStyle = hit ? "rgba(255, 92, 64, 0.92)" : "rgba(255, 229, 138, 0.85)";
         ctx.lineWidth = 2.5;
         ctx.beginPath();
         ctx.moveTo(from.x, from.y);
         ctx.lineTo(targetPos.x, targetPos.y);
         ctx.stroke();
+
+        if (hit) {
+          ctx.setLineDash([]);
+          ctx.strokeStyle = "#ff5e3a";
+          ctx.lineWidth = 2.6;
+          ctx.beginPath();
+          ctx.moveTo(hit.cx - 6, hit.cy - 6);
+          ctx.lineTo(hit.cx + 6, hit.cy + 6);
+          ctx.moveTo(hit.cx + 6, hit.cy - 6);
+          ctx.lineTo(hit.cx - 6, hit.cy + 6);
+          ctx.stroke();
+        }
         ctx.restore();
+
+        if (hit) {
+          drawHintPill(
+            hit.cx,
+            hit.cy - 18,
+            hit.type === "resin" ? "BLOCKED · RESIN" : "BLOCKED · OBSIDIAN",
+            "rgba(46, 12, 8, 0.94)",
+            "rgba(255, 110, 75, 0.9)",
+            "#ffd0c2"
+          );
+        }
       }
     }
   }
@@ -2071,8 +2264,8 @@
       const wraps = state.pegWraps[node.id];
       const spoolThread = getEffectiveSpoolThread(node.id);
       const spoolRatio = spoolThread / node.spoolMax;
-      const isLow = spoolThread < SEAM_THREAD_COST;
       const allDoneHere = remainingSeams === 0;
+      const isLow = spoolThread < SEAM_THREAD_COST && !allDoneHere;
       const pulse = 1 + 0.06 * Math.sin(state.time * 3.2 + node.id);
 
       ctx.save();
@@ -2131,7 +2324,12 @@
         ctx.font = "700 11px Segoe UI, sans-serif";
         ctx.textAlign = "center";
         ctx.fillStyle = "#fff3b8";
-        ctx.fillText(`WIND ${Math.round(pct * 100)}%`, 0, -40);
+        const pendingDrain = getPendingWindDrain();
+        ctx.fillText(
+          `WIND ${Math.round(pct * 100)}% (-${pendingDrain}/${SEAM_THREAD_COST})`,
+          0,
+          -40
+        );
       }
 
       if (node.kind === "peg") {
@@ -2175,8 +2373,27 @@
       ctx.fillRect(-barW / 2, 47, barW * spoolRatio, barH);
 
       ctx.font = "600 10px Segoe UI, sans-serif";
-      ctx.fillStyle = isLow ? "#ff987a" : "#e3c08d";
-      ctx.fillText(`${spoolThread}/${node.spoolMax}`, 0, 62);
+      ctx.fillStyle = isLow ? "#ff987a" : allDoneHere ? "#bfe89c" : "#e3c08d";
+      ctx.fillText(
+        isLow ? `${spoolThread}/${node.spoolMax} LOW` : `${spoolThread}/${node.spoolMax}`,
+        0,
+        62
+      );
+
+      if (allDoneHere && !isActive && state.mode === "playing") {
+        ctx.fillStyle = "rgba(26, 46, 22, 0.94)";
+        ctx.strokeStyle = "#bfe89c";
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.arc(21, -20, 8, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.font = "700 10px Segoe UI, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillStyle = "#d9ffd0";
+        ctx.fillText("✓", 21, -16.5);
+      }
 
       // Contextual on-board hint pills
       if (!isHooked && state.mode === "playing" && !state.showHelp) {
@@ -2276,7 +2493,22 @@
     }
   }
 
-  function drawPanelFrame(panel, title) {
+  function drawFloatingTexts() {
+    for (const ft of state.floatingTexts) {
+      const alpha = Math.max(0, Math.min(1, ft.life / ft.maxLife));
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.font = "700 12px Segoe UI, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillStyle = "rgba(10, 5, 2, 0.85)";
+      ctx.fillText(ft.text, ft.x + 1, ft.y + 1);
+      ctx.fillStyle = ft.color;
+      ctx.fillText(ft.text, ft.x, ft.y);
+      ctx.restore();
+    }
+  }
+
+  function drawPanelFrame(panel, title, rightBadge = "") {
     ctx.fillStyle = "rgba(18, 10, 5, 0.88)";
     ctx.strokeStyle = "rgba(255, 179, 71, 0.36)";
     ctx.lineWidth = 1.4;
@@ -2290,6 +2522,13 @@
     ctx.fillStyle = "#ffd37a";
     ctx.textAlign = "left";
     ctx.fillText(title, panel.x + 14, panel.y + 22);
+
+    if (rightBadge) {
+      ctx.textAlign = "right";
+      ctx.font = "700 11px Segoe UI, sans-serif";
+      ctx.fillStyle = "#bfe89c";
+      ctx.fillText(rightBadge, panel.x + panel.w - 14, panel.y + 22);
+    }
 
     ctx.strokeStyle = "rgba(255, 179, 71, 0.2)";
     ctx.lineWidth = 1;
@@ -2306,7 +2545,10 @@
     ctx.save();
 
     // 1. Target Seam Pattern Blueprint Card (auto-scaled to current level)
-    drawPanelFrame(PATTERN_PANEL, "TARGET SEAM PATTERN");
+    const seamsDone = state.litSeams.size;
+    const seamsLeft = seams.length - seamsDone;
+    const patternPct = Math.round((seamsDone / seams.length) * 100);
+    drawPanelFrame(PATTERN_PANEL, "TARGET PATTERN", `${patternPct}%`);
 
     const xs = nodes.map((n) => n.x);
     const ys = nodes.map((n) => n.y);
@@ -2331,18 +2573,32 @@
       y: mapBox.y + ((node.y - minY) / spanY) * mapBox.h,
     });
 
+    const miniReachable =
+      state.mode === "playing" && state.activeNodeId !== null
+        ? new Set(getReachableNextIds(state.activeNodeId))
+        : new Set();
+
     for (const [u, v] of seams) {
       const p1 = mapNode(nodes[u]);
       const p2 = mapNode(nodes[v]);
       const isLit = state.litSeams.has(edgeKey(u, v));
+      const isNext =
+        !isLit &&
+        state.activeNodeId !== null &&
+        ((u === state.activeNodeId && miniReachable.has(v)) ||
+          (v === state.activeNodeId && miniReachable.has(u)));
 
       ctx.save();
       if (isLit) {
         ctx.strokeStyle = "#ffd37a";
         ctx.lineWidth = 3;
+      } else if (isNext) {
+        ctx.setLineDash([4, 3]);
+        ctx.strokeStyle = "rgba(170, 245, 160, 0.82)";
+        ctx.lineWidth = 2.4;
       } else {
         ctx.setLineDash([4, 4]);
-        ctx.strokeStyle = "rgba(255, 190, 95, 0.45)";
+        ctx.strokeStyle = "rgba(255, 190, 95, 0.42)";
         ctx.lineWidth = 2;
       }
       ctx.beginPath();
@@ -2355,8 +2611,9 @@
     for (const node of nodes) {
       const p = mapNode(node);
       const isActive = state.activeNodeId === node.id;
-      ctx.fillStyle = isActive ? "#fff2bf" : "#d9821e";
-      ctx.strokeStyle = "#ffd37a";
+      const doneHere = getRemainingSeamsFrom(node.id).length === 0;
+      ctx.fillStyle = isActive ? "#fff2bf" : doneHere ? "#bfe89c" : "#d9821e";
+      ctx.strokeStyle = doneHere ? "#bfe89c" : "#ffd37a";
       ctx.lineWidth = 1.4;
       if (node.kind === "peg") {
         ctx.fillRect(p.x - 4, p.y - 4, 8, 8);
@@ -2369,19 +2626,20 @@
       }
     }
 
-    ctx.font = "400 11px Segoe UI, sans-serif";
-    ctx.fillStyle = "#d9b482";
+    ctx.font = "600 11px Segoe UI, sans-serif";
+    ctx.fillStyle = seamsLeft === 0 ? "#bfe89c" : "#d9b482";
     ctx.textAlign = "center";
     ctx.fillText(
-      lvl.isTutorial
-        ? "Tutorial: 1 Bobbin + 2 Pegs (2 seams)"
-        : `Wind all ${seams.length} seams (${SEAM_THREAD_COST} thread each)`,
+      seamsLeft === 0
+        ? `All ${seams.length} seams wound!`
+        : `${seamsDone}/${seams.length} wound · ${seamsLeft} left (${SEAM_THREAD_COST} thr/seam)`,
       PATTERN_PANEL.x + PATTERN_PANEL.w / 2,
       PATTERN_PANEL.y + PATTERN_PANEL.h - 12
     );
 
     // 2. Per-Spool Thread Reserves Card
-    drawPanelFrame(MECHANISM_PANEL, "SPOOL RESERVES");
+    const totalLeft = getTotalThread();
+    drawPanelFrame(MECHANISM_PANEL, "SPOOL RESERVES", `${totalLeft} thr`);
 
     let rowY = MECHANISM_PANEL.y + 49;
     const rowStep = nodes.length > 5 ? 23 : 31;
@@ -2392,7 +2650,8 @@
       const thr = getEffectiveSpoolThread(node.id);
       const ratio = thr / node.spoolMax;
       const isActive = state.activeNodeId === node.id;
-      const isLow = thr < SEAM_THREAD_COST;
+      const doneHere = getRemainingSeamsFrom(node.id).length === 0;
+      const isLow = thr < SEAM_THREAD_COST && !doneHere;
 
       if (isActive) {
         ctx.fillStyle = "rgba(255, 185, 72, 0.14)";
@@ -2403,12 +2662,18 @@
 
       ctx.textAlign = "left";
       ctx.font = isActive ? "700 11px Segoe UI, sans-serif" : "600 11px Segoe UI, sans-serif";
-      ctx.fillStyle = isActive ? "#fff1ba" : "#e6cfa9";
+      ctx.fillStyle = isActive ? "#fff1ba" : doneHere ? "#bfe89c" : "#e6cfa9";
       ctx.fillText(`${node.id + 1}.${node.short}`, MECHANISM_PANEL.x + 16, rowY + 3);
 
       ctx.fillStyle = "rgba(255, 255, 255, 0.1)";
       ctx.fillRect(barX, rowY - 5, barW, 8);
-      ctx.fillStyle = isLow ? "#ff7954" : isActive ? "#ffe084" : "#eba034";
+      ctx.fillStyle = isLow
+        ? "#ff7954"
+        : doneHere
+          ? "#8ed479"
+          : isActive
+            ? "#ffe084"
+            : "#eba034";
       ctx.fillRect(barX, rowY - 5, barW * ratio, 8);
 
       // Highlight the upcoming 20-thread seam cost on the active spool bar
@@ -2421,7 +2686,7 @@
 
       ctx.textAlign = "right";
       ctx.font = "600 11px Segoe UI, sans-serif";
-      ctx.fillStyle = isLow ? "#ff8b6b" : "#ffd37a";
+      ctx.fillStyle = isLow ? "#ff8b6b" : doneHere ? "#bfe89c" : "#ffd37a";
       ctx.fillText(`${thr}/${node.spoolMax}`, MECHANISM_PANEL.x + MECHANISM_PANEL.w - 16, rowY + 3);
 
       rowY += rowStep;
@@ -2455,11 +2720,21 @@
       MECHANISM_PANEL.x + 16,
       tipY
     );
-    ctx.fillStyle = lvl.hasResinDrips ? "#ff987a" : "#bfe89c";
+    const fallingCount = state.resinDrips.filter((d) => d.phase === "falling").length;
+    const hardCount = state.resinDrips.filter((d) => d.phase === "hardened").length;
+    ctx.fillStyle = !lvl.hasResinDrips
+      ? "#bfe89c"
+      : hardCount > 0
+        ? "#ff8466"
+        : fallingCount > 0
+          ? "#ffbe6b"
+          : "#e6cfa9";
     ctx.fillText(
-      lvl.hasResinDrips
-        ? `Resin Drips: ACTIVE (${state.resinDrips.length})`
-        : "Resin Drips: NONE (Calm)",
+      !lvl.hasResinDrips
+        ? "Hazards: None (Calm)"
+        : hardCount > 0 || fallingCount > 0
+          ? `Hazards: ${fallingCount} falling · ${hardCount} hard`
+          : `Hazards: ${lvl.obstacles.length} obsidian · drips idle`,
       MECHANISM_PANEL.x + 16,
       tipY + 17
     );
@@ -2528,6 +2803,14 @@
     const lvl = getLevel();
     const seams = getSeams();
     const totalMax = getTotalThreadMax();
+    const doneSeams = state.litSeams.size;
+    const remainingSeams = seams.length - doneSeams;
+    const patternPct = Math.round((doneSeams / seams.length) * 100);
+    const totalThread = getTotalThread();
+    const minNeededThread = remainingSeams * SEAM_THREAD_COST;
+    const threadTight =
+      remainingSeams > 0 && totalThread < minNeededThread + SEAM_THREAD_COST;
+
     ctx.save();
     ctx.fillStyle = "rgba(12, 7, 4, 0.9)";
     ctx.fillRect(0, 0, WIDTH, HUD_HEIGHT);
@@ -2539,23 +2822,39 @@
     ctx.lineTo(WIDTH, HUD_HEIGHT);
     ctx.stroke();
 
-    ctx.font = "700 14px Segoe UI, sans-serif";
-    ctx.fillStyle = "#ffd37a";
+    // Left: Pattern Progress
+    ctx.font = "700 13px Segoe UI, sans-serif";
+    ctx.fillStyle = remainingSeams === 0 ? "#bfe89c" : "#ffd37a";
     ctx.textAlign = "left";
-    ctx.fillText(`SEAMS WOUND: ${state.litSeams.size} / ${seams.length}`, 24, 28);
+    ctx.fillText(
+      `PATTERN: ${doneSeams}/${seams.length} (${patternPct}%)`,
+      24,
+      23
+    );
 
-    const barW = 190;
-    const barH = 8;
-    const progress = state.litSeams.size / seams.length;
+    const barW = 165;
+    const barH = 7;
+    const progress = doneSeams / seams.length;
     ctx.fillStyle = "rgba(255, 255, 255, 0.1)";
-    ctx.fillRect(24, 38, barW, barH);
-    ctx.fillStyle = "#ffaa33";
-    ctx.fillRect(24, 38, barW * progress, barH);
+    ctx.fillRect(24, 30, barW, barH);
+    ctx.fillStyle = remainingSeams === 0 ? "#9be282" : "#ffaa33";
+    ctx.fillRect(24, 30, barW * progress, barH);
 
+    ctx.font = "400 11.5px Segoe UI, sans-serif";
+    ctx.fillStyle = remainingSeams === 0 ? "#bfe89c" : "#d9b482";
+    ctx.fillText(
+      remainingSeams === 0
+        ? `Complete in ${formatTime(state.elapsedTime)}`
+        : `${remainingSeams} seam${remainingSeams === 1 ? "" : "s"} remaining`,
+      24,
+      53
+    );
+
+    // Center: Level Title & Live Guidance
     ctx.textAlign = "center";
     ctx.font = "600 15px Segoe UI, sans-serif";
     ctx.fillStyle = "#f8ebd7";
-    ctx.fillText(lvl.hudTitle, WIDTH / 2, 27);
+    ctx.fillText(lvl.hudTitle, WIDTH / 2, 26);
     ctx.font = "400 12px Segoe UI, sans-serif";
     ctx.fillStyle = "#c9965b";
     if (lvl.isTutorial) {
@@ -2578,31 +2877,95 @@
       );
     }
 
-    const totalThread = getTotalThread();
+    // Right: Thread Remaining Reserve Bar & Active Spool Readout
     ctx.textAlign = "right";
-    ctx.font = "700 14px Segoe UI, sans-serif";
-    ctx.fillStyle = totalThread <= 40 ? "#ff7954" : "#ffd37a";
-    ctx.fillText(`TOTAL THREAD: ${totalThread} / ${totalMax}`, WIDTH - 24, 28);
+    ctx.font = "700 13px Segoe UI, sans-serif";
+    ctx.fillStyle =
+      totalThread < minNeededThread
+        ? "#ff6b4a"
+        : threadTight
+          ? "#ffaa5c"
+          : "#ffd37a";
+    ctx.fillText(
+      `THREAD LEFT: ${totalThread} / ${totalMax}`,
+      WIDTH - 24,
+      23
+    );
 
-    ctx.font = "400 12px Segoe UI, sans-serif";
-    ctx.fillStyle = "#d9b482";
+    const thrRatio = totalMax > 0 ? totalThread / totalMax : 0;
+    const thrBarX = WIDTH - 24 - barW;
+    ctx.fillStyle = "rgba(255, 255, 255, 0.1)";
+    ctx.fillRect(thrBarX, 30, barW, barH);
+    ctx.fillStyle =
+      totalThread < minNeededThread
+        ? "#ff6b4a"
+        : threadTight
+          ? "#ff9b42"
+          : "#ffbe48";
+    ctx.fillRect(thrBarX, 30, barW * thrRatio, barH);
+
+    ctx.font = "400 11.5px Segoe UI, sans-serif";
     if (state.activeNodeId !== null) {
       const act = getNodes()[state.activeNodeId];
       const actThread = getEffectiveSpoolThread(act.id);
+      const actLow = actThread < SEAM_THREAD_COST && remainingSeams > 0;
+      ctx.fillStyle = actLow ? "#ff8b6b" : "#d9b482";
       ctx.fillText(
-        `Active (${act.short}): ${actThread}/${act.spoolMax}`,
+        actLow
+          ? `Active (${act.short}): ${actThread}/${act.spoolMax} · NEED ${SEAM_THREAD_COST}!`
+          : `Active (${act.short}): ${actThread}/${act.spoolMax} (-${SEAM_THREAD_COST}/seam)`,
         WIDTH - 24,
-        47
+        53
       );
     } else {
-      ctx.fillText("Select a peg/bobbin to begin", WIDTH - 24, 47);
+      ctx.fillStyle = "#d9b482";
+      ctx.fillText(
+        `Need ${minNeededThread} thr for ${remainingSeams} seams`,
+        WIDTH - 24,
+        53
+      );
     }
 
+    // Tone-coded floating alert pill for hazards, mistakes, and completions
     if (state.flashTimer > 0 && state.mode === "playing" && !state.showHelp) {
+      const fade = Math.min(1, state.flashTimer / 0.35);
+      const palette =
+        state.flashTone === "danger"
+          ? {
+              bg: `rgba(58, 14, 10, ${0.92 * fade})`,
+              stroke: `rgba(255, 102, 72, ${0.95 * fade})`,
+              text: `rgba(255, 210, 198, ${fade})`,
+            }
+          : state.flashTone === "success"
+            ? {
+                bg: `rgba(18, 42, 20, ${0.92 * fade})`,
+                stroke: `rgba(155, 232, 130, ${0.95 * fade})`,
+                text: `rgba(222, 255, 212, ${fade})`,
+              }
+            : {
+                bg: `rgba(48, 26, 8, ${0.92 * fade})`,
+                stroke: `rgba(255, 178, 72, ${0.95 * fade})`,
+                text: `rgba(255, 228, 178, ${fade})`,
+              };
+
+      ctx.font = "600 12px Segoe UI, sans-serif";
+      const textW = ctx.measureText(state.flashMessage).width;
+      const pillW = Math.min(540, textW + 28);
+      const pillH = 24;
+      const pillX = RING_CENTER.x - pillW / 2;
+      const pillY = HUD_HEIGHT + 10;
+
+      ctx.fillStyle = palette.bg;
+      ctx.strokeStyle = palette.stroke;
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      ctx.roundRect(pillX, pillY, pillW, pillH, 12);
+      ctx.fill();
+      ctx.stroke();
+
       ctx.textAlign = "center";
-      ctx.font = "600 13px Segoe UI, sans-serif";
-      ctx.fillStyle = "rgba(255, 130, 82, 0.95)";
-      ctx.fillText(state.flashMessage, RING_CENTER.x, HUD_HEIGHT + 24);
+      ctx.fillStyle = palette.text;
+      ctx.fillText(state.flashMessage, RING_CENTER.x, pillY + 16, pillW - 18);
     }
 
     ctx.restore();
@@ -2681,15 +3044,63 @@
     ctx.restore();
   }
 
+  function getWinRating() {
+    const penalties = state.mistakesCount + state.resinHits;
+    if (penalties === 0 && state.unwindCount === 0) {
+      return { label: "★★★ PERFECT WEAVE", color: "#ffe58f", bg: "rgba(72, 48, 12, 0.9)" };
+    }
+    if (penalties === 0) {
+      return { label: "★★☆ CLEAN SOLVE", color: "#bfe89c", bg: "rgba(24, 52, 24, 0.9)" };
+    }
+    return { label: "★☆☆ PATTERN COMPLETE", color: "#ffd37a", bg: "rgba(48, 28, 10, 0.9)" };
+  }
+
+  function getLossDetails(lvl) {
+    switch (state.loseKind) {
+      case "resin":
+        return {
+          badge: "RESIN HAZARD",
+          title: "Hardened Resin Drain",
+          tip: "Tip: Watch floor reticles (1.1s) and dodge hardened resin (3.6s) or wait for it to dissolve.",
+        };
+      case "deadend":
+        return {
+          badge: "ROUTE DEAD END",
+          title: "Dead-End Route Reached",
+          tip: lvl.isTutorial
+            ? "Tip: Start on Left Peg [1] or Right Peg [3] so the path flows through Central Bobbin [2]."
+            : "Tip: Start at Hub-W [3] or Hub-E [6] and press Z before your last move to unwind (+20 thr).",
+        };
+      case "short":
+        return {
+          badge: "LOW SPOOL THREAD",
+          title: "Insufficient Spool Thread",
+          tip: "Tip: Each seam needs 20 thread. Avoid wrong links (-10) & resin hits (-10), or use Z to reroute.",
+        };
+      default:
+        return {
+          badge: "SPOOL DEPLETED",
+          title: "Spool Thread Depleted",
+          tip: "Tip: Watch the blinking -20 seam preview on Spool Reserves and use Tab to highlight valid targets.",
+        };
+    }
+  }
+
   function drawEndOverlay() {
     if (state.mode === "playing" || state.showHelp) return;
 
     const lvl = getLevel();
     const seams = getSeams();
-    const hasNextLevel = state.mode === "won" && state.levelIndex < LEVELS.length - 1;
+    const doneSeams = state.litSeams.size;
+    const pct = Math.round((doneSeams / seams.length) * 100);
+    const totalThread = getTotalThread();
+    const totalMax = getTotalThreadMax();
+    const penalties = state.mistakesCount + state.resinHits;
+    const isWin = state.mode === "won";
+    const hasNextLevel = isWin && state.levelIndex < LEVELS.length - 1;
 
     ctx.save();
-    ctx.fillStyle = "rgba(8, 4, 2, 0.72)";
+    ctx.fillStyle = "rgba(8, 4, 2, 0.76)";
     ctx.fillRect(0, HUD_HEIGHT, WIDTH, HEIGHT - HUD_HEIGHT);
 
     const cardW = OVERLAY_CARD.w;
@@ -2697,34 +3108,137 @@
     const cx = WIDTH / 2 - cardW / 2;
     const cy = HEIGHT / 2 - cardH / 2 + OVERLAY_CARD.offsetY;
 
-    ctx.fillStyle = "#1a0f08";
-    ctx.strokeStyle = state.mode === "won" ? "#ffd37a" : "#ff7048";
+    ctx.fillStyle = "#190e07";
+    ctx.strokeStyle = isWin ? "#ffd37a" : "#ff7048";
     ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.roundRect(cx, cy, cardW, cardH, 14);
     ctx.fill();
     ctx.stroke();
 
+    const lossInfo = isWin ? null : getLossDetails(lvl);
+    const winRating = isWin ? getWinRating() : null;
+
+    // Top badge pill
+    const badgeText = isWin ? winRating.label : lossInfo.badge;
+    const badgeColor = isWin ? winRating.color : "#ff9b80";
+    const badgeBg = isWin ? winRating.bg : "rgba(62, 18, 12, 0.92)";
+    ctx.font = "700 11px Segoe UI, sans-serif";
+    const badgeW = ctx.measureText(badgeText).width + 24;
+    ctx.fillStyle = badgeBg;
+    ctx.strokeStyle = isWin ? "rgba(255, 211, 122, 0.65)" : "rgba(255, 120, 82, 0.7)";
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.roundRect(WIDTH / 2 - badgeW / 2, cy + 16, badgeW, 22, 11);
+    ctx.fill();
+    ctx.stroke();
+
     ctx.textAlign = "center";
-    ctx.font = "700 26px Segoe UI, sans-serif";
-    ctx.fillStyle = state.mode === "won" ? "#ffd37a" : "#ff7e57";
+    ctx.fillStyle = badgeColor;
+    ctx.fillText(badgeText, WIDTH / 2, cy + 31);
+
+    // Main Title
+    ctx.font = "700 24px Segoe UI, sans-serif";
+    ctx.fillStyle = isWin ? "#ffd37a" : "#ff7e57";
     ctx.fillText(
-      state.mode === "won"
+      isWin
         ? lvl.isTutorial
           ? "Tutorial Complete!"
-          : "Seam Pattern Complete!"
-        : "Spool Thread Depleted",
+          : "Cavern Pattern Complete!"
+        : lossInfo.title,
       WIDTH / 2,
-      cy + 56
+      cy + 65
     );
 
-    ctx.font = "400 14px Segoe UI, sans-serif";
-    ctx.fillStyle = "#f2dfc3";
-    const sub =
-      state.mode === "won"
-        ? `Wound all ${seams.length} seams with ${getTotalThread()} total thread left.`
-        : state.loseReason;
-    ctx.fillText(sub, WIDTH / 2, cy + 96);
+    // 3 Stat Tiles
+    const tileW = 158;
+    const tileH = 44;
+    const tileGap = 14;
+    const tilesStartX = WIDTH / 2 - (tileW * 3 + tileGap * 2) / 2;
+    const tileY = cy + 80;
+    const stats = [
+      {
+        label: "PATTERN PROGRESS",
+        value: `${doneSeams}/${seams.length} (${pct}%)`,
+        color: isWin ? "#bfe89c" : "#ffd37a",
+      },
+      {
+        label: "THREAD REMAINING",
+        value: `${totalThread} / ${totalMax}`,
+        color: totalThread > 0 ? "#ffd37a" : "#ff8b6b",
+      },
+      {
+        label: "TIME · PENALTIES",
+        value: `${formatTime(state.elapsedTime)} · ${penalties} hit${penalties === 1 ? "" : "s"}`,
+        color: penalties === 0 ? "#bfe89c" : "#ff9b80",
+      },
+    ];
+
+    for (let i = 0; i < stats.length; i++) {
+      const st = stats[i];
+      const tx = tilesStartX + i * (tileW + tileGap);
+      ctx.fillStyle = "rgba(255, 185, 78, 0.08)";
+      ctx.strokeStyle = "rgba(255, 179, 71, 0.25)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.roundRect(tx, tileY, tileW, tileH, 8);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.font = "700 9.5px Segoe UI, sans-serif";
+      ctx.fillStyle = "#c9965b";
+      ctx.fillText(st.label, tx + tileW / 2, tileY + 15);
+
+      ctx.font = "700 13px Segoe UI, sans-serif";
+      ctx.fillStyle = st.color;
+      ctx.fillText(st.value, tx + tileW / 2, tileY + 34);
+    }
+
+    if (isWin) {
+      ctx.font = "400 13.5px Segoe UI, sans-serif";
+      ctx.fillStyle = "#f2dfc3";
+      ctx.fillText(
+        `Completed in ${formatTime(state.elapsedTime)} with ${totalThread} thread left (${state.unwindCount} unwind${state.unwindCount === 1 ? "" : "s"}).`,
+        WIDTH / 2,
+        cy + 152
+      );
+      ctx.font = "600 12.5px Segoe UI, sans-serif";
+      ctx.fillStyle = "#bfe89c";
+      ctx.fillText(
+        hasNextLevel
+          ? "Next up: Level 2 with 3 gear-linked puzzle rings and hardening resin drips!"
+          : penalties === 0
+            ? "Flawless cavern weave! Replay anytime or revisit Level 1 below."
+            : "Cavern cleared! Replay to aim for a zero-penalty Perfect Weave.",
+        WIDTH / 2,
+        cy + 180
+      );
+    } else {
+      const reasonFont = "400 13px Segoe UI, sans-serif";
+      const reasonLines = wrapTextLines(state.loseReason, cardW - 56, reasonFont).slice(0, 2);
+      ctx.font = reasonFont;
+      ctx.fillStyle = "#f2dfc3";
+      reasonLines.forEach((line, idx) => {
+        ctx.fillText(line, WIDTH / 2, cy + 146 + idx * 17);
+      });
+
+      const tipFont = "600 11.5px Segoe UI, sans-serif";
+      const tipLines = wrapTextLines(lossInfo.tip, cardW - 64, tipFont).slice(0, 2);
+      ctx.fillStyle = "rgba(255, 165, 64, 0.1)";
+      ctx.strokeStyle = "rgba(255, 179, 71, 0.28)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.roundRect(cx + 24, cy + 178, cardW - 48, 38, 8);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.font = tipFont;
+      ctx.fillStyle = "#ffd99a";
+      tipLines.forEach((line, idx) => {
+        const yOff = tipLines.length === 1 ? 201 : 194 + idx * 15;
+        ctx.fillText(line, WIDTH / 2, cy + yOff);
+      });
+    }
 
     if (hasNextLevel) {
       ctx.fillStyle = "#ff9f2e";
@@ -2743,7 +3257,7 @@
       ctx.fillText(
         "Next: Level 2 (Enter)",
         OVERLAY_NEXT_BTN.x + OVERLAY_NEXT_BTN.w / 2,
-        OVERLAY_NEXT_BTN.y + 26
+        OVERLAY_NEXT_BTN.y + 25
       );
 
       ctx.fillStyle = "rgba(255, 185, 78, 0.16)";
@@ -2764,7 +3278,7 @@
       ctx.fillText(
         "Replay Level 1 (R)",
         OVERLAY_REPLAY_BTN.x + OVERLAY_REPLAY_BTN.w / 2,
-        OVERLAY_REPLAY_BTN.y + 26
+        OVERLAY_REPLAY_BTN.y + 25
       );
     } else {
       ctx.fillStyle = "#ff9f2e";
@@ -2774,7 +3288,11 @@
 
       ctx.font = "700 15px Segoe UI, sans-serif";
       ctx.fillStyle = "#1c0e04";
-      ctx.fillText("Play Again (R)", WIDTH / 2, OVERLAY_BTN.y + 26);
+      ctx.fillText(
+        isWin ? "Play Again (R)" : "Try Again (R)",
+        WIDTH / 2,
+        OVERLAY_BTN.y + 25
+      );
     }
 
     ctx.restore();
@@ -2843,6 +3361,7 @@
     drawNodes();
     drawWisp();
     drawParticles();
+    drawFloatingTexts();
     drawTutorialCoach();
     drawSidePanels();
     drawBottomHintBar();

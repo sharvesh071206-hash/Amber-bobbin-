@@ -13,6 +13,7 @@ A single-screen 2D HTML5 Canvas & JavaScript puzzle game set inside glowing foss
 - **Phase 8**: **Expanded Multi-Ring Level 2** featuring **3 puzzle rings** (`West Ring`, `Crown Ring`, `East Ring`) across **7 bobbins** and **10 seams**, linked by a **7-gear interlocking gear train**.
 - **Phase 9**: **Gear-to-Ring Motion Transfer** — turning any gear propagates rotational torque and glowing momentum pulses across meshed bridge gears to spin connected puzzle rings.
 - **Phase 10**: **Hardening Resin Drips in Level 2** — molten amber drips telegraph with ceiling drops & floor target rings before hardening into temporary resin crusts that block thread paths and drain `10` spool thread on contact, forcing rapid repositioning (none in Level 1).
+- **Phase 11**: **Clear Gameplay Feedback** — live thread reserve bars, floating `-20`/`-10`/`+20` deltas, pattern completion percentages and node checkmarks, hazard countdowns/block markers, tone-coded alert pills, and detailed win/loss summary cards with ratings and recovery tips.
 
 ## Levels
 1. **Level 1 — Calm Tutorial**: 1 central bobbin + 2 flanking pegs (`30` thread per spool), 2 calm seams (`20` thread each), no resin drips, live Tutorial Coach lessons.
