@@ -68,7 +68,7 @@
       recommendedStarts: [0, 2],
       deadEndHint:
         "Dead end reached! Hint: start on Left Peg [1] or Right Peg [3] to wind through the Central Bobbin.",
-      puzzleRings: [{ x: 380, y: 318, r: 165, label: "" }],
+      puzzleRings: [{ x: 380, y: 318, r: 165, label: "", hubGearIdx: 0 }],
       nodes: [
         { id: 0, kind: "peg", label: "Left Peg", short: "L-Peg", x: 215, y: 318, spoolMax: 30 },
         { id: 1, kind: "bobbin", label: "Central Bobbin", short: "Bobbin", x: 380, y: 318, spoolMax: 30 },
@@ -79,6 +79,7 @@
         [1, 2],
       ],
       gears: [{ id: 0, x: 380, y: 318, r: 64, teeth: 14, ratio: 1, phase: 0 }],
+      gearEdges: [],
       obstacles: [],
     },
     {
@@ -126,6 +127,14 @@
         { id: 5, x: 375, y: 266, r: 28, teeth: 7, ratio: -12 / 7, phase: 0.2 },
         { id: 6, x: 375, y: 200, r: 44, teeth: 11, ratio: 12 / 11, phase: 0.1 },
       ],
+      gearEdges: [
+        [2, 1],
+        [1, 0],
+        [0, 3],
+        [3, 4],
+        [0, 5],
+        [5, 6],
+      ],
       obstacles: [
         { x: 82, y: 165, r: 28, seed: 4.1 },
         { x: 120, y: 505, r: 24, seed: 1.2 },
@@ -168,6 +177,13 @@
     windAnims: [], // { nodeId, progress, dir }
     gearAngle: 0,
     gearMomentum: 0,
+    gearAngles: [],
+    gearVelocities: [],
+    gearGlows: [],
+    ringAngles: [],
+    ringVelocities: [],
+    ringGlows: [],
+    transferPulses: [],
     isDragging: false,
     pointer: { x: RING_CENTER.x, y: RING_CENTER.y },
     wisp: {
@@ -335,6 +351,13 @@
     state.hookedBobbin = null;
     state.windAnims = [];
     state.gearMomentum = 0;
+    state.gearAngles = lvl.gears.map((g) => g.phase);
+    state.gearVelocities = lvl.gears.map(() => 0);
+    state.gearGlows = lvl.gears.map(() => 0);
+    state.ringAngles = lvl.puzzleRings.map(() => 0);
+    state.ringVelocities = lvl.puzzleRings.map(() => 0);
+    state.ringGlows = lvl.puzzleRings.map(() => 0);
+    state.transferPulses = [];
     state.isDragging = false;
     state.tabCycleIndex = 0;
     state.hadTutorialMistake = false;
@@ -431,6 +454,77 @@
     return null;
   }
 
+  function findGearAt(x, y) {
+    for (const gear of getGears()) {
+      if (Math.hypot(x - gear.x, y - gear.y) <= gear.r + 4) {
+        return gear.id;
+      }
+    }
+    return null;
+  }
+
+  function applyRingImpulse(ringIdx, spinDir, strength) {
+    const lvl = getLevel();
+    if (ringIdx < 0 || ringIdx >= lvl.puzzleRings.length) return;
+    state.ringVelocities[ringIdx] = 1.8 * strength * spinDir;
+    state.ringGlows[ringIdx] = Math.min(1, Math.max(state.ringGlows[ringIdx], 0.9 * strength));
+
+    for (const n of lvl.nodes) {
+      const nRing = typeof n.ring === "number" ? n.ring : 0;
+      if (nRing === ringIdx) {
+        state.bobbinSpins[n.id] += 3.2 * strength * spinDir;
+      }
+    }
+  }
+
+  function triggerGearMotion(startGearId, torque = 3.5, dir = 1) {
+    const lvl = getLevel();
+    const gears = lvl.gears;
+    if (startGearId < 0 || startGearId >= gears.length) return;
+
+    state.gearMomentum = 1.0;
+    state.gearVelocities[startGearId] = torque * dir;
+    state.gearGlows[startGearId] = 1.0;
+
+    lvl.puzzleRings.forEach((ring, rIdx) => {
+      if (ring.hubGearIdx === startGearId) {
+        applyRingImpulse(rIdx, dir, 1.0);
+      }
+    });
+
+    const visited = new Set([startGearId]);
+    const queue = [{ id: startGearId, dir, hop: 0 }];
+    while (queue.length > 0) {
+      const cur = queue.shift();
+      for (const [u, v] of lvl.gearEdges) {
+        const nextId = u === cur.id ? v : v === cur.id ? u : null;
+        if (nextId === null || visited.has(nextId)) continue;
+        visited.add(nextId);
+        const nextDir = -cur.dir;
+        const hop = cur.hop + 1;
+        state.transferPulses.push({
+          fromGear: cur.id,
+          toGear: nextId,
+          delay: cur.hop * 0.12,
+          progress: 0,
+          dir: nextDir,
+          strength: Math.max(0.45, 1 - hop * 0.14),
+        });
+        queue.push({ id: nextId, dir: nextDir, hop });
+      }
+    }
+  }
+
+  function triggerMotionFromNode(nodeId, windDir = 1) {
+    const lvl = getLevel();
+    const node = lvl.nodes[nodeId];
+    if (!node) return;
+    const ringIdx = typeof node.ring === "number" ? node.ring : 0;
+    const ring = lvl.puzzleRings[ringIdx];
+    const hubGearId = ring && typeof ring.hubGearIdx === "number" ? ring.hubGearIdx : 0;
+    triggerGearMotion(hubGearId, 4.0, windDir);
+  }
+
   function spendInvalidThread(fromId, reasonText) {
     const fromNode = getNodes()[fromId];
     if (getLevel().isTutorial) {
@@ -460,7 +554,7 @@
       state.visitedOrder.push(nodeId);
       state.pegWraps[nodeId] = 1;
       state.bobbinSpins[nodeId] = 5.0 * windDir;
-      state.gearMomentum = Math.min(1, state.gearMomentum + 0.45);
+      triggerMotionFromNode(nodeId, windDir);
       state.tabCycleIndex = 0;
       state.windAnims.push({ nodeId, progress: 0, dir: windDir });
       spawnBurst(targetNode.x, targetNode.y, "#ffd37a", 14);
@@ -533,7 +627,7 @@
     state.pegWraps[nodeId] += 1;
     state.bobbinSpins[fromId] = 5.5 * windDir;
     state.bobbinSpins[nodeId] = 8.0 * windDir;
-    state.gearMomentum = 1.0;
+    triggerMotionFromNode(nodeId, windDir);
     state.tabCycleIndex = 0;
     state.hadTutorialMistake = false;
 
@@ -682,6 +776,19 @@
       if (state.mode === "playing") {
         state.isDragging = true;
       }
+      return;
+    }
+
+    const gearId = findGearAt(pos.x, pos.y);
+    if (gearId !== null) {
+      const gear = getGears()[gearId];
+      triggerGearMotion(gearId, 4.5, 1);
+      spawnBurst(gear.x, gear.y, "#ffd37a", 12);
+      setStatus(
+        getLevel().puzzleRings.length > 1
+          ? "Gear turned! Rotational motion transferring to connected puzzle rings."
+          : "Gear turned! Coupled ring spinning smoothly."
+      );
     }
   });
 
@@ -906,6 +1013,44 @@
     state.gearAngle += gearSpeed * dt;
     state.gearMomentum = Math.max(0, state.gearMomentum - dt * 0.75);
 
+    for (let i = 0; i < lvl.gears.length; i++) {
+      const g = lvl.gears[i];
+      const vel = state.gearVelocities[i] || 0;
+      state.gearAngles[i] = (state.gearAngles[i] || 0) + (lvl.idleGearSpeed * g.ratio + vel) * dt;
+      state.gearVelocities[i] = vel * Math.max(0, 1 - dt * 2.4);
+      state.gearGlows[i] = Math.max(0, (state.gearGlows[i] || 0) - dt * 0.9);
+    }
+
+    for (let r = 0; r < lvl.puzzleRings.length; r++) {
+      const rv = state.ringVelocities[r] || 0;
+      state.ringAngles[r] = (state.ringAngles[r] || 0) + (lvl.idleGearSpeed * 0.35 + rv) * dt;
+      state.ringVelocities[r] = rv * Math.max(0, 1 - dt * 2.0);
+      state.ringGlows[r] = Math.max(0, (state.ringGlows[r] || 0) - dt * 0.75);
+    }
+
+    for (let i = state.transferPulses.length - 1; i >= 0; i--) {
+      const tp = state.transferPulses[i];
+      if (tp.delay > 0) {
+        tp.delay = Math.max(0, tp.delay - dt);
+        continue;
+      }
+      tp.progress += dt * 4.5;
+      if (tp.progress >= 1) {
+        const destGear = lvl.gears[tp.toGear];
+        if (destGear) {
+          state.gearVelocities[tp.toGear] = 3.8 * tp.strength * tp.dir;
+          state.gearGlows[tp.toGear] = Math.max(state.gearGlows[tp.toGear] || 0, tp.strength);
+          spawnBurst(destGear.x, destGear.y, "#ffe296", 6);
+        }
+        lvl.puzzleRings.forEach((ring, rIdx) => {
+          if (ring.hubGearIdx === tp.toGear) {
+            applyRingImpulse(rIdx, tp.dir, tp.strength);
+          }
+        });
+        state.transferPulses.splice(i, 1);
+      }
+    }
+
     for (let i = 0; i < nodes.length; i++) {
       state.bobbinAngles[i] += state.bobbinSpins[i] * dt;
       state.bobbinSpins[i] = Math.max(0, state.bobbinSpins[i] - dt * 4.2);
@@ -1105,60 +1250,90 @@
     const nodes = getNodes();
     ctx.save();
 
-    // Draw every puzzle ring in the current level
-    for (const ring of lvl.puzzleRings) {
-      ctx.strokeStyle = "rgba(255, 180, 76, 0.16)";
+    // Draw every puzzle ring in the current level with rotating index notches
+    for (let rIdx = 0; rIdx < lvl.puzzleRings.length; rIdx++) {
+      const ring = lvl.puzzleRings[rIdx];
+      const rGlow = state.ringGlows[rIdx] || 0;
+      const rAngle = state.ringAngles[rIdx] || 0;
+
+      ctx.strokeStyle =
+        rGlow > 0.1
+          ? `rgba(255, 196, 84, ${0.18 + rGlow * 0.25})`
+          : "rgba(255, 180, 76, 0.16)";
       ctx.lineWidth = 10;
       ctx.beginPath();
       ctx.arc(ring.x, ring.y, ring.r, 0, Math.PI * 2);
       ctx.stroke();
 
+      ctx.save();
+      ctx.translate(ring.x, ring.y);
+      ctx.rotate(rAngle);
+
       ctx.strokeStyle =
-        state.gearMomentum > 0.15
-          ? "rgba(255, 224, 140, 0.45)"
+        rGlow > 0.1
+          ? `rgba(255, 235, 155, ${0.35 + rGlow * 0.55})`
           : "rgba(255, 206, 120, 0.28)";
-      ctx.lineWidth = 1.5;
+      ctx.lineWidth = 1.6;
       ctx.setLineDash([6, 10]);
       ctx.beginPath();
-      ctx.arc(ring.x, ring.y, ring.r, 0, Math.PI * 2);
+      ctx.arc(0, 0, ring.r, 0, Math.PI * 2);
       ctx.stroke();
       ctx.setLineDash([]);
+
+      const lugCount = 12;
+      for (let k = 0; k < lugCount; k++) {
+        const la = (Math.PI * 2 * k) / lugCount;
+        const lx1 = Math.cos(la) * (ring.r - 5);
+        const ly1 = Math.sin(la) * (ring.r - 5);
+        const lx2 = Math.cos(la) * (ring.r + 5);
+        const ly2 = Math.sin(la) * (ring.r + 5);
+        ctx.strokeStyle =
+          rGlow > 0.1 ? "rgba(255, 240, 175, 0.9)" : "rgba(235, 165, 76, 0.48)";
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.moveTo(lx1, ly1);
+        ctx.lineTo(lx2, ly2);
+        ctx.stroke();
+      }
+      ctx.restore();
 
       if (ring.label) {
         ctx.font = "700 10px Segoe UI, sans-serif";
         ctx.textAlign = "center";
-        ctx.fillStyle = "rgba(255, 208, 128, 0.55)";
-        ctx.fillText(ring.label, ring.x, ring.y + ring.r - 12);
+        ctx.fillStyle = rGlow > 0.15 ? "#fff1ba" : "rgba(255, 208, 128, 0.58)";
+        ctx.fillText(
+          rGlow > 0.15 ? `${ring.label} · TURNING` : ring.label,
+          ring.x,
+          ring.y + ring.r - 12
+        );
       }
     }
 
-    // Coupling tracks connecting bobbins to their ring hub gear (and central gear)
-    const couplingAlpha = 0.15 + state.gearMomentum * 0.4;
-    ctx.strokeStyle = `rgba(255, 178, 66, ${couplingAlpha})`;
-    ctx.lineWidth = 2;
     for (const node of nodes) {
-      const ring =
-        typeof node.ring === "number" ? lvl.puzzleRings[node.ring] : null;
+      const ringIdx = typeof node.ring === "number" ? node.ring : 0;
+      const ring = lvl.puzzleRings[ringIdx];
       const hub =
         ring && typeof ring.hubGearIdx === "number"
           ? gears[ring.hubGearIdx]
           : gears[0];
+      const rGlow = state.ringGlows[ringIdx] || 0;
+      ctx.strokeStyle = `rgba(255, 178, 66, ${0.15 + rGlow * 0.45})`;
+      ctx.lineWidth = 2;
       ctx.beginPath();
       ctx.moveTo(hub.x, hub.y);
       ctx.lineTo(node.x, node.y);
       ctx.stroke();
     }
 
-    // Gear-train bridge lines connecting neighboring rings
-    if (!lvl.isTutorial && gears.length >= 7) {
-      ctx.strokeStyle = `rgba(255, 205, 110, ${0.22 + state.gearMomentum * 0.45})`;
+    for (const [u, v] of lvl.gearEdges) {
+      const g1 = gears[u];
+      const g2 = gears[v];
+      const edgeGlow = Math.max(state.gearGlows[u] || 0, state.gearGlows[v] || 0);
+      ctx.strokeStyle = `rgba(255, 205, 110, ${0.22 + edgeGlow * 0.55})`;
       ctx.lineWidth = 3;
       ctx.beginPath();
-      ctx.moveTo(gears[2].x, gears[2].y);
-      ctx.lineTo(gears[0].x, gears[0].y);
-      ctx.lineTo(gears[4].x, gears[4].y);
-      ctx.moveTo(gears[0].x, gears[0].y);
-      ctx.lineTo(gears[6].x, gears[6].y);
+      ctx.moveTo(g1.x, g1.y);
+      ctx.lineTo(g2.x, g2.y);
       ctx.stroke();
     }
 
@@ -1168,9 +1343,25 @@
         gear.y,
         gear.r,
         gear.teeth,
-        state.gearAngle * gear.ratio + gear.phase,
-        state.gearMomentum
+        state.gearAngles[gear.id] || gear.phase,
+        Math.max(state.gearMomentum * 0.5, state.gearGlows[gear.id] || 0)
       );
+    }
+
+    for (const tp of state.transferPulses) {
+      if (tp.delay > 0) continue;
+      const g1 = gears[tp.fromGear];
+      const g2 = gears[tp.toGear];
+      if (!g1 || !g2) continue;
+      const px = g1.x + (g2.x - g1.x) * tp.progress;
+      const py = g1.y + (g2.y - g1.y) * tp.progress;
+      ctx.fillStyle = "#fff5c2";
+      ctx.shadowColor = "#ffaa22";
+      ctx.shadowBlur = 10;
+      ctx.beginPath();
+      ctx.arc(px, py, 5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.shadowBlur = 0;
     }
 
     ctx.restore();
@@ -1991,11 +2182,14 @@
     }
 
     const tipY = MECHANISM_PANEL.y + MECHANISM_PANEL.h - 42;
-    const spinningFast = state.gearMomentum > 0.12;
+    const activeRingsCount = state.ringGlows.filter((g) => g > 0.12).length;
+    const spinningFast = state.gearMomentum > 0.12 || activeRingsCount > 0;
     ctx.textAlign = "left";
     ctx.font = "600 11px Segoe UI, sans-serif";
     ctx.fillStyle = spinningFast ? "#ffe08a" : "#d9b482";
-    const gearScope = lvl.isTutorial ? "" : " (3 Rings)";
+    const gearScope = lvl.isTutorial
+      ? ""
+      : ` (${activeRingsCount}/${lvl.puzzleRings.length} Rings)`;
     ctx.fillText(
       `Gears: ${spinningFast ? "TRANSFERRING" : "IDLE MESH"}${gearScope}`,
       MECHANISM_PANEL.x + 16,
