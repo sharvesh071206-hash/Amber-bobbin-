@@ -70,6 +70,19 @@
     w: 172,
     h: 38,
   };
+  const PAUSE_CARD = { w: 420, h: 204 };
+  const PAUSE_RESUME_BTN = {
+    x: WIDTH / 2 - 174,
+    y: HEIGHT / 2 + PAUSE_CARD.h / 2 - 58,
+    w: 164,
+    h: 38,
+  };
+  const PAUSE_RESTART_BTN = {
+    x: WIDTH / 2 + 10,
+    y: HEIGHT / 2 + PAUSE_CARD.h / 2 - 58,
+    w: 164,
+    h: 38,
+  };
 
   // Side panels for Target Seam Pattern and Per-Spool Thread Reserves
   const PATTERN_PANEL = { x: 716, y: 74, w: 226, h: 196 };
@@ -182,6 +195,7 @@
     levelIndex: 0,
     mode: "playing", // "playing" | "won" | "lost"
     showHelp: false,
+    paused: false,
     muted: false,
     loseReason: "",
     loseKind: "depleted", // "depleted" | "deadend" | "resin" | "short"
@@ -532,6 +546,7 @@
     const lvl = getLevel();
     const nodes = lvl.nodes;
     state.mode = "playing";
+    state.paused = false;
     state.loseReason = "";
     state.loseKind = "depleted";
     state.elapsedTime = 0;
@@ -599,8 +614,23 @@
   function toggleHelp(forceState) {
     state.showHelp =
       typeof forceState === "boolean" ? forceState : !state.showHelp;
+    if (state.showHelp) {
+      state.paused = false;
+    }
     state.isDragging = false;
     state.hookedBobbin = null;
+  }
+
+  function togglePause(forceState) {
+    if (state.mode !== "playing" || state.showHelp) return;
+    state.paused = typeof forceState === "boolean" ? forceState : !state.paused;
+    state.isDragging = false;
+    state.hookedBobbin = null;
+    setStatus(
+      state.paused ? "Game paused (press P or click Resume to continue)." : "Game resumed.",
+      true,
+      "info"
+    );
   }
 
   function isTargetSeam(a, b) {
@@ -1115,6 +1145,15 @@
       return;
     }
 
+    if (state.paused) {
+      if (pointInRect(pos.x, pos.y, PAUSE_RESUME_BTN)) {
+        togglePause(false);
+      } else if (pointInRect(pos.x, pos.y, PAUSE_RESTART_BTN)) {
+        resetGame(true);
+      }
+      return;
+    }
+
     if (pointInRect(pos.x, pos.y, HELP_PILL_BTN)) {
       toggleHelp(true);
       return;
@@ -1184,6 +1223,7 @@
 
     if (
       state.showHelp ||
+      state.paused ||
       !state.isDragging ||
       state.mode !== "playing" ||
       state.activeNodeId === null
@@ -1364,13 +1404,18 @@
       return;
     }
 
+    if (key === "p" || (key === "escape" && state.paused)) {
+      togglePause();
+      return;
+    }
+
     if (key === "r") {
       toggleHelp(false);
       resetGame(true);
       return;
     }
 
-    if (state.showHelp) return;
+    if (state.showHelp || state.paused) return;
 
     // Advance from Level 1 win screen into Level 2, or instant restart on Level 2 win / any loss
     if (state.mode === "won" && (key === "enter" || key === " " || key === "n")) {
@@ -1444,6 +1489,7 @@
 
   // Simulation Update
   function update(dt) {
+    if (state.paused) return;
     const lvl = getLevel();
     const nodes = lvl.nodes;
     state.time += dt;
@@ -3616,6 +3662,88 @@
     ctx.restore();
   }
 
+  function drawPauseOverlay() {
+    if (!state.paused || state.mode !== "playing" || state.showHelp) return;
+
+    const seams = getSeams();
+    const cx = WIDTH / 2 - PAUSE_CARD.w / 2;
+    const cy = HEIGHT / 2 - PAUSE_CARD.h / 2;
+
+    ctx.save();
+    ctx.fillStyle = "rgba(8, 4, 2, 0.74)";
+    ctx.fillRect(0, HUD_HEIGHT, WIDTH, HEIGHT - HUD_HEIGHT);
+
+    ctx.fillStyle = "#190e07";
+    ctx.strokeStyle = "#ffd37a";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(cx, cy, PAUSE_CARD.w, PAUSE_CARD.h, 14);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.textAlign = "center";
+    ctx.font = "700 22px Segoe UI, sans-serif";
+    ctx.fillStyle = "#ffd37a";
+    ctx.fillText("Game Paused", WIDTH / 2, cy + 48);
+
+    ctx.font = "400 13.5px Segoe UI, sans-serif";
+    ctx.fillStyle = "#f2dfc3";
+    ctx.fillText(
+      `Pattern: ${state.litSeams.size}/${seams.length} · Thread Left: ${getTotalThread()}/${getTotalThreadMax()} · Time: ${formatTime(state.elapsedTime)}`,
+      WIDTH / 2,
+      cy + 88
+    );
+    ctx.font = "400 12px Segoe UI, sans-serif";
+    ctx.fillStyle = "#c9965b";
+    ctx.fillText("Press P or Esc to resume weaving", WIDTH / 2, cy + 114);
+
+    const resumeHover = pointInRect(state.pointer.x, state.pointer.y, PAUSE_RESUME_BTN);
+    ctx.fillStyle = resumeHover ? "#ffb952" : "#ff9f2e";
+    ctx.beginPath();
+    ctx.roundRect(
+      PAUSE_RESUME_BTN.x,
+      PAUSE_RESUME_BTN.y,
+      PAUSE_RESUME_BTN.w,
+      PAUSE_RESUME_BTN.h,
+      8
+    );
+    ctx.fill();
+
+    ctx.font = "700 14px Segoe UI, sans-serif";
+    ctx.fillStyle = "#1c0e04";
+    ctx.fillText(
+      "Resume (P)",
+      PAUSE_RESUME_BTN.x + PAUSE_RESUME_BTN.w / 2,
+      PAUSE_RESUME_BTN.y + 24
+    );
+
+    const restartHover = pointInRect(state.pointer.x, state.pointer.y, PAUSE_RESTART_BTN);
+    ctx.fillStyle = restartHover
+      ? "rgba(255, 185, 78, 0.28)"
+      : "rgba(255, 185, 78, 0.14)";
+    ctx.strokeStyle = "rgba(255, 195, 96, 0.65)";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.roundRect(
+      PAUSE_RESTART_BTN.x,
+      PAUSE_RESTART_BTN.y,
+      PAUSE_RESTART_BTN.w,
+      PAUSE_RESTART_BTN.h,
+      8
+    );
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = "#ffd37a";
+    ctx.fillText(
+      "Instant Restart (R)",
+      PAUSE_RESTART_BTN.x + PAUSE_RESTART_BTN.w / 2,
+      PAUSE_RESTART_BTN.y + 24
+    );
+
+    ctx.restore();
+  }
+
   function render() {
     ctx.clearRect(0, 0, WIDTH, HEIGHT);
     drawBackground();
@@ -3632,6 +3760,7 @@
     drawBottomHintBar();
     drawHUD();
     drawEndOverlay();
+    drawPauseOverlay();
     drawHelpOverlay();
   }
 
