@@ -187,6 +187,7 @@
     loseKind: "depleted", // "depleted" | "deadend" | "resin" | "short"
     time: 0,
     elapsedTime: 0,
+    isNewBest: false,
     mistakesCount: 0,
     resinHits: 0,
     unwindCount: 0,
@@ -422,6 +423,44 @@
     }
   }
 
+  const STORAGE_KEY = "amberCavernsBestV1";
+
+  function loadBestRecords() {
+    try {
+      if (typeof localStorage === "undefined") return {};
+      const raw = localStorage.getItem(STORAGE_KEY);
+      return raw ? JSON.parse(raw) : {};
+    } catch (_) {
+      return {};
+    }
+  }
+
+  function saveBestRecord(levelId, timeSec, stars) {
+    const records = loadBestRecords();
+    const key = String(levelId);
+    const prev = records[key];
+    const isBetter =
+      !prev ||
+      stars > prev.stars ||
+      (stars === prev.stars && timeSec < prev.timeSec);
+    if (isBetter) {
+      records[key] = { timeSec: Number(timeSec.toFixed(2)), stars };
+      try {
+        if (typeof localStorage !== "undefined") {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(records));
+        }
+      } catch (_) {}
+    }
+    return { best: records[key], isNewBest: isBetter };
+  }
+
+  function getWinStars() {
+    const penalties = state.mistakesCount + state.resinHits;
+    if (penalties === 0 && state.unwindCount === 0) return 3;
+    if (penalties === 0) return 2;
+    return 1;
+  }
+
   function spawnFloatingText(x, y, text, color = "#ffd37a") {
     state.floatingTexts.push({
       x,
@@ -496,6 +535,7 @@
     state.loseReason = "";
     state.loseKind = "depleted";
     state.elapsedTime = 0;
+    state.isNewBest = false;
     state.mistakesCount = 0;
     state.resinHits = 0;
     state.unwindCount = 0;
@@ -945,6 +985,8 @@
 
     if (state.litSeams.size === seams.length) {
       state.mode = "won";
+      const { isNewBest } = saveBestRecord(lvl.id, state.elapsedTime, getWinStars());
+      state.isNewBest = isNewBest;
       playSfx("win");
       for (const n of nodes) {
         state.bobbinSpins[n.id] = 8.0;
@@ -3408,10 +3450,15 @@
     }
 
     if (isWin) {
+      const bestRec = loadBestRecords()[String(lvl.id)];
+      const starStr = bestRec ? "★".repeat(bestRec.stars) + "☆".repeat(3 - bestRec.stars) : "";
+      const bestLine = bestRec
+        ? `Best: ${formatTime(bestRec.timeSec)} · ${starStr}${state.isNewBest ? " (NEW BEST!)" : ""}`
+        : `Completed in ${formatTime(state.elapsedTime)}`;
       ctx.font = "400 13.5px Segoe UI, sans-serif";
       ctx.fillStyle = "#f2dfc3";
       ctx.fillText(
-        `Completed in ${formatTime(state.elapsedTime)} with ${totalThread} thread left (${state.unwindCount} unwind${state.unwindCount === 1 ? "" : "s"}).`,
+        `${bestLine} · ${state.unwindCount} unwind${state.unwindCount === 1 ? "" : "s"}`,
         WIDTH / 2,
         cy + 152
       );
