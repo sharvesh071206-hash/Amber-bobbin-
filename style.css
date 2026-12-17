@@ -144,6 +144,7 @@ canvas {
 }
 
 #levelBtn,
+#muteBtn,
 #helpBtn,
 #restartBtn {
   border-radius: 8px;
@@ -155,6 +156,7 @@ canvas {
 }
 
 #levelBtn,
+#muteBtn,
 #helpBtn {
   background: rgba(255, 185, 78, 0.14);
   color: var(--amber-bright);
@@ -168,6 +170,7 @@ canvas {
 }
 
 #levelBtn:hover,
+#muteBtn:hover,
 #helpBtn:hover,
 #restartBtn:hover {
   filter: brightness(1.1);
@@ -175,6 +178,7 @@ canvas {
 }
 
 #levelBtn:active,
+#muteBtn:active,
 #helpBtn:active,
 #restartBtn:active {
   transform: translateY(0);

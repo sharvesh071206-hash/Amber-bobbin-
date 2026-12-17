@@ -7,6 +7,7 @@
   const restartBtn = document.getElementById("restartBtn");
   const helpBtn = document.getElementById("helpBtn");
   const levelBtn = document.getElementById("levelBtn");
+  const muteBtn = document.getElementById("muteBtn");
   const levelBadge = document.getElementById("levelBadge");
 
   const WIDTH = canvas.width;
@@ -181,6 +182,7 @@
     levelIndex: 0,
     mode: "playing", // "playing" | "won" | "lost"
     showHelp: false,
+    muted: false,
     loseReason: "",
     loseKind: "depleted", // "depleted" | "deadend" | "resin" | "short"
     time: 0,
@@ -336,6 +338,87 @@
         size: 2 + Math.random() * 3.5,
         color,
       });
+    }
+  }
+
+  let audioCtx = null;
+
+  function ensureAudioCtx() {
+    if (state.muted) return null;
+    const AudioCtor =
+      typeof window !== "undefined" &&
+      (window.AudioContext || window.webkitAudioContext);
+    if (!AudioCtor) return null;
+    if (!audioCtx) {
+      audioCtx = new AudioCtor();
+    }
+    if (audioCtx.state === "suspended" && typeof audioCtx.resume === "function") {
+      audioCtx.resume().catch(() => {});
+    }
+    return audioCtx;
+  }
+
+  function playTone(freq, duration = 0.12, type = "sine", gainVal = 0.08, endFreq = null) {
+    const ac = ensureAudioCtx();
+    if (!ac) return;
+    const now = ac.currentTime;
+    const osc = ac.createOscillator();
+    const gain = ac.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, now);
+    if (endFreq !== null) {
+      osc.frequency.exponentialRampToValueAtTime(Math.max(40, endFreq), now + duration);
+    }
+    gain.gain.setValueAtTime(gainVal, now);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+    osc.connect(gain);
+    gain.connect(ac.destination);
+    osc.start(now);
+    osc.stop(now + duration);
+  }
+
+  function playSfx(kind) {
+    if (state.muted) return;
+    switch (kind) {
+      case "anchor":
+        playTone(440, 0.11, "triangle", 0.07, 560);
+        break;
+      case "wind":
+        playTone(520, 0.14, "sine", 0.08, 760);
+        break;
+      case "unwind":
+        playTone(560, 0.13, "sine", 0.06, 360);
+        break;
+      case "gear":
+        playTone(220, 0.08, "triangle", 0.05, 300);
+        break;
+      case "hit":
+        playTone(190, 0.2, "sawtooth", 0.07, 95);
+        break;
+      case "win":
+        playTone(523.25, 0.16, "triangle", 0.08, 659.25);
+        setTimeout(() => playTone(659.25, 0.18, "triangle", 0.08, 783.99), 90);
+        setTimeout(() => playTone(783.99, 0.28, "sine", 0.09, 1046.5), 180);
+        break;
+      case "lose":
+        playTone(240, 0.22, "sawtooth", 0.07, 150);
+        setTimeout(() => playTone(165, 0.3, "triangle", 0.07, 105), 130);
+        break;
+    }
+  }
+
+  function toggleMute(forceState) {
+    state.muted = typeof forceState === "boolean" ? forceState : !state.muted;
+    if (muteBtn) {
+      muteBtn.textContent = state.muted ? "Sound: Off (M)" : "Sound: On (M)";
+    }
+    setStatus(
+      state.muted ? "Sound effects muted (M to unmute)." : "Sound effects enabled.",
+      true,
+      "info"
+    );
+    if (!state.muted) {
+      playSfx("anchor");
     }
   }
 
@@ -568,6 +651,7 @@
     state.dripHitCooldown = 0.85;
     state.wisp.hitFlash = 0.45;
     state.resinHits += 1;
+    playSfx("hit");
     spawnBurst(drip.tx, drip.ty, "#ff5e3a", 16);
 
     const targetSpoolId =
@@ -711,6 +795,7 @@
   function spendInvalidThread(fromId, reasonText) {
     const fromNode = getNodes()[fromId];
     state.mistakesCount += 1;
+    playSfx("hit");
     if (getLevel().isTutorial) {
       state.hadTutorialMistake = true;
     }
@@ -754,6 +839,7 @@
       triggerMotionFromNode(nodeId, windDir);
       state.tabCycleIndex = 0;
       state.windAnims.push({ nodeId, progress: 0, dir: windDir });
+      playSfx("anchor");
       spawnBurst(targetNode.x, targetNode.y, "#ffd37a", 14);
       setStatus(
         lvl.isTutorial
@@ -777,6 +863,7 @@
       targetNode.y
     );
     if (hit) {
+      playSfx("hit");
       spawnBurst(hit.cx, hit.cy, "#ff5e3a", 18);
       state.wisp.hitFlash = 0.35;
       spawnFloatingText(
@@ -858,6 +945,7 @@
 
     if (state.litSeams.size === seams.length) {
       state.mode = "won";
+      playSfx("win");
       for (const n of nodes) {
         state.bobbinSpins[n.id] = 8.0;
         spawnBurst(n.x, n.y, "#ffd37a", 16);
@@ -893,6 +981,7 @@
     }
 
     const leftSeams = seams.length - state.litSeams.size;
+    playSfx("wind");
     setStatus(
       lvl.isTutorial && state.litSeams.size === 1
         ? `Great! Wound onto ${targetNode.label} (1/${seams.length}). Now finish at the remaining peg!`
@@ -938,6 +1027,7 @@
     state.bobbinSpins[last.toId] = -5.5 * last.dir;
     state.gearMomentum = 0.5;
     state.tabCycleIndex = 0;
+    playSfx("unwind");
     spawnBurst(backNode.x, backNode.y, "#ffca7a", 10);
     spawnFloatingText(
       backNode.x,
@@ -957,6 +1047,7 @@
     state.loseReason = reason;
     state.loseKind = kind;
     state.hookedBobbin = null;
+    playSfx("lose");
     setStatus(`${reason} Press R or Restart to try again.`, false, "danger");
   }
 
@@ -1036,6 +1127,7 @@
     if (gearId !== null) {
       const gear = getGears()[gearId];
       triggerGearMotion(gearId, 4.5, 1);
+      playSfx("gear");
       spawnBurst(gear.x, gear.y, "#ffd37a", 12);
       setStatus(
         getLevel().puzzleRings.length > 1
@@ -1187,6 +1279,11 @@
       return;
     }
 
+    if (key === "m") {
+      toggleMute();
+      return;
+    }
+
     if (key === "escape" && state.showHelp) {
       toggleHelp(false);
       return;
@@ -1257,6 +1354,10 @@
 
   if (helpBtn) {
     helpBtn.addEventListener("click", () => toggleHelp());
+  }
+
+  if (muteBtn) {
+    muteBtn.addEventListener("click", () => toggleMute());
   }
 
   if (levelBtn) {
