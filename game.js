@@ -2988,21 +2988,21 @@
       const palette =
         state.flashTone === "danger"
           ? {
-              bg: `rgba(58, 14, 10, ${0.92 * fade})`,
-              stroke: `rgba(255, 102, 72, ${0.95 * fade})`,
-              text: `rgba(255, 210, 198, ${fade})`,
-            }
+            bg: `rgba(58, 14, 10, ${0.92 * fade})`,
+            stroke: `rgba(255, 102, 72, ${0.95 * fade})`,
+            text: `rgba(255, 210, 198, ${fade})`,
+          }
           : state.flashTone === "success"
             ? {
-                bg: `rgba(18, 42, 20, ${0.92 * fade})`,
-                stroke: `rgba(155, 232, 130, ${0.95 * fade})`,
-                text: `rgba(222, 255, 212, ${fade})`,
-              }
+              bg: `rgba(18, 42, 20, ${0.92 * fade})`,
+              stroke: `rgba(155, 232, 130, ${0.95 * fade})`,
+              text: `rgba(222, 255, 212, ${fade})`,
+            }
             : {
-                bg: `rgba(48, 26, 8, ${0.92 * fade})`,
-                stroke: `rgba(255, 178, 72, ${0.95 * fade})`,
-                text: `rgba(255, 228, 178, ${fade})`,
-              };
+              bg: `rgba(48, 26, 8, ${0.92 * fade})`,
+              stroke: `rgba(255, 178, 72, ${0.95 * fade})`,
+              text: `rgba(255, 228, 178, ${fade})`,
+            };
 
       ctx.font = "600 12px Segoe UI, sans-serif";
       const textW = ctx.measureText(state.flashMessage).width;
