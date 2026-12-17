@@ -21,15 +21,23 @@ A single-screen 2D HTML5 Canvas & JavaScript puzzle game set inside glowing foss
 2. **Level 2 — Multi-Ring Caverns**: 3 interconnected puzzle rings (`West`, `Crown`, `East`), 7 bobbins, 10 seams, 7 coupled gears rotating the rings, obsidian outcrops, and active hardening resin drips.
 
 ## Controls
-- **Mouse**: Click a peg/bobbin to anchor; click or drag & circle around the next bobbin's pegs to wind the seam. Click any gear to spin it and watch motion transfer across connected rings.
+- **Mouse / Touch**: Click/tap a peg/bobbin to anchor; click or drag & circle around the next bobbin's pegs to wind the seam. Click any gear to spin it and watch motion transfer across connected rings.
 - **Keyboard**: Move the luminous wisp with `WASD` or `Arrow` keys (`Tab` jumps to the next valid target; `1`–`7` snaps to a node), press `Space` / `Enter` to anchor or wind.
 - **Unwind**: Press `Z` or `Backspace` to unwind the last seam and refund thread.
+- **Pause**: Press `P` (or `Esc` while paused) to pause/resume gameplay.
+- **Sound**: Press `M` or click **Sound: On/Off (M)** to toggle synthesized Web Audio effects.
 - **Switch Level**: Click **Switch to Level 1/2** or advance directly after completing Level 1.
 - **How to Play**: Press `H` or click **How to Play (H)**.
 - **Instant Restart**: Press `R` (or `Enter`/`Space` on a lose screen), click the on-canvas **↻ Restart (R)** pill, or click **Instant Restart (R)**.
 
-## Running Locally
-Open `index.html` directly in a browser, or serve the folder with any static HTTP server:
+## Testing & Running Locally
+Run the automated gameplay smoke test suite:
+
+```bash
+npm test
+```
+
+Or open `index.html` directly in a browser, or serve the folder with any static HTTP server:
 
 ```bash
 python -m http.server 8080
