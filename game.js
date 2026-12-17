@@ -1059,9 +1059,8 @@
     };
   }
 
-  // Mouse Input
-  canvas.addEventListener("mousedown", (e) => {
-    const pos = getCanvasCoords(e.clientX, e.clientY);
+  // Mouse & Touch Input
+  function handlePointerDown(pos) {
     state.pointer = pos;
 
     if (state.showHelp) {
@@ -1135,10 +1134,9 @@
           : "Gear turned! Coupled ring spinning smoothly."
       );
     }
-  });
+  }
 
-  canvas.addEventListener("mousemove", (e) => {
-    const pos = getCanvasCoords(e.clientX, e.clientY);
+  function handlePointerMove(pos) {
     state.pointer = pos;
     state.hoveredNodeId = findNodeAt(pos.x, pos.y, 34);
 
@@ -1236,9 +1234,9 @@
         `Hooked ${targetNode.label} — circle around to wind (${SEAM_THREAD_COST} thread)!`
       );
     }
-  });
+  }
 
-  window.addEventListener("mouseup", () => {
+  function handlePointerUp() {
     if (!state.showHelp && state.hookedBobbin !== null && state.mode === "playing") {
       if (Math.abs(state.hookedBobbin.sweptAngle) >= Math.PI * 0.45) {
         const targetId = state.hookedBobbin.nodeId;
@@ -1254,7 +1252,42 @@
       }
     }
     state.isDragging = false;
+  }
+
+  canvas.addEventListener("mousedown", (e) => {
+    handlePointerDown(getCanvasCoords(e.clientX, e.clientY));
   });
+
+  canvas.addEventListener("mousemove", (e) => {
+    handlePointerMove(getCanvasCoords(e.clientX, e.clientY));
+  });
+
+  window.addEventListener("mouseup", handlePointerUp);
+
+  canvas.addEventListener(
+    "touchstart",
+    (e) => {
+      if (e.touches && e.touches.length > 0) {
+        e.preventDefault();
+        handlePointerDown(getCanvasCoords(e.touches[0].clientX, e.touches[0].clientY));
+      }
+    },
+    { passive: false }
+  );
+
+  canvas.addEventListener(
+    "touchmove",
+    (e) => {
+      if (e.touches && e.touches.length > 0) {
+        e.preventDefault();
+        handlePointerMove(getCanvasCoords(e.touches[0].clientX, e.touches[0].clientY));
+      }
+    },
+    { passive: false }
+  );
+
+  window.addEventListener("touchend", handlePointerUp);
+  window.addEventListener("touchcancel", handlePointerUp);
 
   // Keyboard Input
   window.addEventListener("keydown", (e) => {

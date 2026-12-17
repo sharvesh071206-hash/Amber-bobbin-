@@ -109,6 +109,7 @@ canvas {
   height: auto;
   aspect-ratio: 16 / 10;
   cursor: crosshair;
+  touch-action: none;
 }
 
 .bottom-bar {
