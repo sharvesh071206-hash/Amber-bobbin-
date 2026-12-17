@@ -1,0 +1,10 @@
+{
+  "name": "amber-caverns-puzzle",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Amber Caverns — 2D glowing fossilized amber bobbin-and-gear puzzle game",
+  "scripts": {
+    "test": "node tests/smoke.test.js",
+    "check": "node --check game.js"
+  }
+}
