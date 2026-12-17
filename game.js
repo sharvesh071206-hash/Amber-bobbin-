@@ -3024,7 +3024,7 @@
     ctx.font = "600 11.5px Segoe UI, sans-serif";
     ctx.fillStyle = "#e6cfa9";
     ctx.fillText(
-      "CONTROLS:  [Click / Drag Pegs] Wind   ·   [WASD / Arrows] Move Wisp   ·   [Tab / 1-7] Focus   ·   [Space / Enter] Anchor & Wind   ·   [Z] Unwind   ·   [R] Restart   ·   [H] Guide",
+      "CONTROLS:  [Click / Touch / Drag] Wind   ·   [WASD / Arrows] Move   ·   [Tab / 1-7] Focus   ·   [Space] Wind   ·   [Z] Undo   ·   [M] Mute   ·   [R] Restart   ·   [H] Guide",
       WIDTH / 2,
       y + 20
     );
@@ -3240,8 +3240,8 @@
         body: "Click or circle-drag around pegs · WASD/Arrows move wisp · Tab/1-7 focus · Space winds.",
       },
       {
-        title: "UNDO & RESTART",
-        body: "Press Z to unwind & refund thread · Press R to restart current level · Switch levels below.",
+        title: "UNDO, SOUND & RESTART",
+        body: "Press Z to unwind & refund · M to mute sound · R to instant restart · N/Enter for next level.",
       },
     ];
 
